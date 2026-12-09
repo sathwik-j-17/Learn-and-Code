@@ -20,13 +20,14 @@ npm run dev
 
 Open http://localhost:5173
 
-Use **Run stub pipeline** on the home page to seed discoveries (requires backend + Mongo).
+Use **Refresh sources** on the home page to collect items (requires backend + Mongo). Opening a card generates its summary (loading state, then the explanation) and shows a **Chat with this post** pane.
 
 ## Test
 
 ```bash
 npm test
-npm run build
+npm run lint
+npm run build   # tsc typecheck + Vite build
 ```
 
 ## Layout
@@ -34,8 +35,8 @@ npm run build
 ```text
 src/
   api/           HTTP client
-  components/    DiscoveryCard, Feed, DiscoveryDetail
-  pages/         HomePage
-  types/         Discovery DTOs
+  components/    DiscoveryCard (raw card), Feed, DiscoveryDetail (summary on open), ChatPane
+  pages/         HomePage (Today in AI / Hub radar tabs)
+  types/         FeedItem, Discovery, chat DTOs
   test/          Vitest setup
 ```

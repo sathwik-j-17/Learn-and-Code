@@ -45,6 +45,7 @@ Optional depth: [product overview](../ai_knowledge_radar_project_overview.md), [
 | [NFRs](./nfrs.md) | Engineers | Reliability, security, cost, testability |
 | [Contributing](./contributing.md) | Engineers | How to propose and ship work |
 | [ADR 0001 — stack](./adr/0001-stack-choices.md) | Engineers | Initial stack decisions |
+| [ADR 0002 — raw feed & lazy summaries](./adr/0002-raw-feed-lazy-summaries.md) | Engineers | No LLM at ingest; summary on open; live sources |
 
 ## Package READMEs
 

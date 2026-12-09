@@ -12,7 +12,7 @@ Signal over noise. Clarity over jargon. Useful context over raw links.
 
 | Version | Theme | Status | Primary outcomes |
 |---|---|---|---|
-| **V1** | Discovery core | In progress (skeleton) | Collect → explain → ranked feed; progressive depth |
+| **V1** | Discovery core | In progress (live sources) | Collect → ranked raw feed → explain on open (cached) → chat with the post |
 | **V2** | Accounts & personalization | Planned | AuthN/AuthZ, profiles, topic prefs, bookmarks, personalized ranking |
 | **V3** | Minimal app | Planned | Installable mobile-first experience (PWA first), push for high-value items |
 | **V4** | Extended intake & social | Planned | Instagram reel URL ingest; user-shared posts; moderation |
@@ -54,24 +54,23 @@ V1 Discovery core
 
 **Goal:** Validate that the app can consistently discover worthwhile AI developments and explain them clearly.
 
-### Already present (skeleton)
+### Already present
 
 - Layered FastAPI backend (domain → application → adapters → api)
-- Stub collectors: GitHub Trending, OpenAI, Anthropic, HN
-- Mock + Groq OpenAI-compatible LLM explanations
-- RawItem / Discovery persistence model
-- Transparent ranking (recency + source tier + relevance)
-- React feed + progressive detail panel
-- Tests for ranking, ingest, API smoke
+- Live collectors: HF Daily Papers, HF blog, HF trending models/datasets/Spaces, arXiv, Hacker News (Algolia), GitHub Search, OpenAI News, Google DeepMind, Google Research, Meta Engineering (stubs kept for offline dev)
+- Raw feed with no LLM at ingest; transparent ranking (freshness + source tier + engagement + AI relevance) with a per-source cap ([ADR 0002](./adr/0002-raw-feed-lazy-summaries.md))
+- Summary generated on first open and cached (HF router `google/gemma-3-4b-it`, Groq `openai/gpt-oss-20b` fallback, mock without keys)
+- “Chat with this post”, grounded in the item text, rate-limited per client
+- APScheduler ingest, protected pipeline trigger, LLM cost logging, GitHub Actions CI
+- Tests: collectors against saved fixtures, ingest, ranking, summary cache, chat, rate limits, ops
 
 ### Remaining before V1 “done”
 
-- Real collectors for the four V1 sources (replace stubs)
-- Content extraction resilience (README / RSS / Anthropic HTML / HN comments)
-- Scheduled pipeline (APScheduler or worker) instead of only manual `POST /pipeline/run`
-- Deduplication polish (canonical URL + title similarity)
-- Basic observability (structured logs, pipeline run metrics)
-- Summary quality checks (grounding, uncertainty fields)
+- Anthropic newsroom HTML adapter (no RSS)
+- Title-similarity merge / corroboration across sources
+- Summary quality checks on real model output (grounding, uncertainty fields)
+- Shared rate limits / usage store (Redis) before running more than one API replica
+- Deployment (hosted Mongo, secrets, a single scheduler instance)
 
 **Exit criteria:** A user can open the feed for a few minutes and leave knowing what is new, why it matters, and whether to go deeper — using **live** sources, not only stubs.
 

@@ -6,7 +6,14 @@ Personal AI research and technology analyst: discover what matters in Generative
 
 ## Status
 
-**Initial skeleton** — stub collectors, mock LLM, ranked feed API, and a minimal React discovery UI. Real source collectors come next.
+**V1 in progress** — live open sources (Hugging Face, arXiv, Hacker News, GitHub, lab RSS), a ranked **raw** feed with no LLM at ingest, a plain-language summary generated the first time an item is opened (then cached), and "chat with this post". See [ADR 0002](./docs/adr/0002-raw-feed-lazy-summaries.md).
+
+How it spends tokens:
+
+- **Ingest:** never calls an LLM. Collect → dedupe → store raw items.
+- **Feed:** ranked with cheap signals (freshness, source tier, engagement, keyword AI relevance); cards show the source's own text.
+- **Open an item:** one LLM call, cached per item (HF router `google/gemma-3-4b-it`, Groq `openai/gpt-oss-20b` fallback; about $0.0001–0.0002 per summary).
+- **Chat:** grounded in that post's text only, rate-limited per client.
 
 ## Quick start
 
@@ -44,12 +51,18 @@ uv run uvicorn app.main:app --reload --app-dir .
 
 API docs: http://localhost:8000/docs
 
-Seed the feed with stub data:
+Collect from the live sources (no LLM spend), then read the feed:
 
 ```bash
-curl -X POST http://localhost:8000/api/v1/pipeline/run
-curl http://localhost:8000/api/v1/feed
+curl -X POST http://localhost:8000/api/v1/pipeline/run      # add -H "X-Pipeline-Token: ..." if PIPELINE_TOKEN is set
+curl "http://localhost:8000/api/v1/feed?section=news"
+curl "http://localhost:8000/api/v1/feed?section=hub"        # trending HF models / datasets / Spaces
+curl -X POST http://localhost:8000/api/v1/items/<id>/summarize
+curl -X POST http://localhost:8000/api/v1/items/<id>/chat -H 'Content-Type: application/json' \
+  -d '{"messages":[{"role":"user","content":"What is new here?"}]}'
 ```
+
+Offline? Set `COLLECTOR_MODE=stub` to use the four built-in sample items. Set `SCHEDULER_ENABLED=true` to collect every `INGEST_INTERVAL_MINUTES`.
 
 ### 4. Frontend
 
@@ -60,7 +73,7 @@ npm test
 npm run dev
 ```
 
-Open http://localhost:5173 — use **Run stub pipeline** to populate the feed.
+Open http://localhost:5173 — use **Refresh sources** to collect, then open any card to generate its summary and chat with it.
 
 ## Monorepo layout
 
@@ -97,13 +110,27 @@ Engineers: start at **[docs/README.md](./docs/README.md)** (reading order).
 
 | `LLM_PROVIDER` | When to use |
 |---|---|
-| `mock` | Local skeleton; no API spend |
-| `openai_compatible` | Groq, OpenAI, OpenRouter, xAI, etc. |
+| `mock` | Default; no keys, no spend (also used automatically when no key is set) |
+| `hf_router` | Hugging Face Inference Providers router, `HF_MODEL=google/gemma-3-4b-it`, key `HF_TOKEN` |
+| `groq` | Groq, `GROQ_MODEL=openai/gpt-oss-20b`, key `GROQ_API_KEY` (default fallback) |
+| `openai_compatible` | Any other endpoint via `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` |
 
-Default live config uses **Groq**:
+Recommended live config:
 
-- `LLM_BASE_URL=https://api.groq.com/openai/v1`
-- `LLM_MODEL=openai/gpt-oss-120b`
+```env
+USE_MOCK_LLM=false
+LLM_PROVIDER=hf_router
+LLM_FALLBACK_PROVIDER=groq
+HF_TOKEN=hf_...        # needs "Make calls to Inference Providers"
+GROQ_API_KEY=gsk_...   # optional fallback
+PIPELINE_TOKEN=<random secret>
+```
+
+Check a key with `uv run python scripts/smoke_llm.py --provider hf_router` (from `backend/`). LLM usage and estimated cost: `GET /api/v1/ops/usage`.
+
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) runs backend `ruff` + `pytest` and frontend lint, tests and `tsc`/Vite build on every pull request. Tests need no secrets and no network.
 
 ## Design principles
 

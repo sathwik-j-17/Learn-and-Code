@@ -1,6 +1,6 @@
 # V1 — Discovery core
 
-**Status:** `skeleton` (runnable stubs; live collectors incomplete)  
+**Status:** `in progress` (live collectors, raw feed, summary on open, chat; see [ADR 0002](../adr/0002-raw-feed-lazy-summaries.md))  
 **Owners:** backend + frontend  
 **Related:** [roadmap](../roadmap.md), [architecture](../architecture.md), [product overview](../../ai_knowledge_radar_project_overview.md)
 
@@ -8,9 +8,9 @@
 
 Generative AI moves too fast for individuals to monitor GitHub, lab blogs, HN, and communities manually. V1 proves we can:
 
-1. Collect from a small set of high-signal sources
-2. Compress into grounded, structured explanations
-3. Present a finite ranked feed with progressive depth
+1. Collect from a small set of high-signal, open sources
+2. Present a finite ranked feed of raw items (no LLM spend to build it)
+3. Compress an item into a grounded, structured explanation when a reader opens it, and let them chat with that post
 
 ## 2. User stories
 
@@ -24,19 +24,28 @@ Generative AI moves too fast for individuals to monitor GitHub, lab blogs, HN, a
 
 | Source | Access | Notes |
 |---|---|---|
-| GitHub Trending | HTML scrape or maintained mirror + README | Filter to AI-related |
-| OpenAI Blog | Official RSS | First-party |
-| Anthropic News | HTML list (no official RSS) | Adapter required |
-| Hacker News | Algolia API + AI keyword search | Prefer JSON over HTML |
+| HF Daily Papers | `huggingface.co/api/daily_papers` | Abstract + upvotes |
+| HF blog | RSS | Title only; body fetched on open |
+| HF trending models / datasets / Spaces | Hub API `sort=trendingScore` | "Hub radar" section |
+| arXiv (cs.AI, cs.LG, cs.CL) | Atom API over HTTPS | ≤ 1 request / 3 s |
+| Hacker News | Algolia API, AI title queries, min points | Keyword AI gate |
+| GitHub | Search API, one query per topic | Replaces Trending scrape |
+| OpenAI News, Google DeepMind, Google Research, Meta Engineering | RSS | AI gate on mixed-topic feeds |
+| Anthropic News | HTML list (no official RSS) | Still a stub; adapter pending |
 
 ### 3.2 Pipeline
 
-1. Collect → normalize to `CollectedItem`
-2. Dedupe by content hash / canonical URL
-3. Extract text (source-aware)
-4. LLM structured explanation (grounded; uncertainty explicit)
-5. Persist `RawItem` + `Discovery`
-6. Rank and serve feed
+Ingest (scheduler or protected manual trigger), **no LLM**:
+
+1. Collect → normalize to `CollectedItem` (extractive text + metrics)
+2. Dedupe by content hash / canonical URL; refresh metrics on duplicates
+3. Persist `RawItem` (`processing_status=collected`)
+
+Read:
+
+4. Rank raw items with cheap signals and serve the feed
+5. On first open: fetch the article body if the extract is thin, generate the structured explanation (grounded; uncertainty explicit), cache it as a `Discovery`
+6. Chat with the post, grounded in its text, rate-limited
 
 ### 3.3 Summary schema (required fields)
 
@@ -47,35 +56,40 @@ Generative AI moves too fast for individuals to monitor GitHub, lab blogs, HN, a
 
 ### 3.4 Feed UX
 
-- Scannable cards: title, source, category, 30s summary, why it matters
-- Detail: progressive sections + original source link
-- Finite list (default limit, not infinite doom-scroll)
+- Scannable raw cards: title, source, age, popularity, extractive snippet, "Summary ready" badge
+- Tabs: "Today in AI" (news, papers, repos, discussions) and "Hub radar" (trending HF repos)
+- Detail: loading state → progressive sections → chat pane → original source link
+- Finite list (default limit, per-source cap, not infinite doom-scroll)
 
 ### 3.5 APIs (current)
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/health` | Liveness + LLM config flags |
-| GET | `/api/v1/feed` | Ranked discoveries |
-| GET | `/api/v1/discoveries/{id}` | Detail |
-| POST | `/api/v1/pipeline/run` | Manual ingest (dev/ops) |
+| GET | `/health` | Liveness, LLM chain, sources, scheduler |
+| GET | `/api/v1/feed?section=news\|hub&limit=` | Ranked raw items (no LLM) |
+| GET | `/api/v1/items/{id}` | Raw item + cached summary if any (never generates) |
+| POST | `/api/v1/items/{id}/summarize` | Generate once and cache; returns `cached` flag |
+| POST | `/api/v1/items/{id}/chat` | Chat with this post (`{messages:[...]}`), rate-limited |
+| GET | `/api/v1/discoveries/{id}` | Cached summary by its own id (compat) |
+| POST | `/api/v1/pipeline/run` | Ingest now; `X-Pipeline-Token` when `PIPELINE_TOKEN` is set |
+| GET | `/api/v1/ops/usage` | LLM calls, tokens, estimated cost; same token |
 
 ## 4. Non-functional
 
 - Grounding: do not invent facts not present in extract
 - Isolate collector failures (one source must not abort all)
-- Cost: mock LLM for tests; Groq/OpenAI-compatible for live
+- Cost: no LLM at ingest; summary once per item; chat and summary misses rate-limited; every LLM call logged with tokens and estimated cost; mock LLM for tests
 - Tests without Mongo via in-memory repos
 
 ## 5. Data model (current)
 
 ### RawItem
 
-`id`, `source_name`, `source_type`, `title`, `url`, `extracted_content`, `content_hash`, `processing_status`, `collected_at`, `published_at`, `external_id`
+`id`, `source_name`, `source_type`, `title`, `url`, `canonical_url`, `extracted_content`, `full_text` (lazy), `content_hash`, `processing_status`, `collected_at`, `published_at`, `external_id`, `metrics`, `tags`, `extra`
 
-### Discovery
+### Discovery (summary cache)
 
-Linked to `raw_item_id`; stores generated fields + `rank_score` + provenance (`model`, `prompt_version`)
+Linked to `raw_item_id`; stores generated fields + provenance (`model`, `prompt_version`, `content_hash`) + `provider`, `input_tokens`, `output_tokens`, `cost_usd`
 
 ## 6. Implementation map (today)
 
@@ -92,15 +106,15 @@ Linked to `raw_item_id`; stores generated fields + `rank_score` + provenance (`m
 
 ## 7. Remaining work checklist
 
-- [ ] Replace stub collectors with live adapters + tests (fixtures + optional live probes)
+- [x] Replace stub collectors with live adapters + tests (fixtures + `scripts/smoke_collectors.py`)
 - [ ] Anthropic HTML adapter with CSS/selectors behind a port
-- [ ] HN Algolia front_page + AI keyword search; optional comment tree
-- [ ] GitHub trending scrape + README fetch; AI relevance gate
-- [ ] Scheduler (APScheduler or worker) with configurable interval
-- [ ] Source health logging (status, latency, empty/stale)
+- [x] HN Algolia AI keyword search (title-matched, min points); comment tree still optional
+- [x] GitHub Search API per topic instead of the Trending scrape; AI relevance gate
+- [x] Scheduler (APScheduler) with configurable interval
+- [x] Source health logging (per-source counts, errors, duration)
 - [ ] Soft title-similarity merge / corroboration count (optional V1.1)
-- [ ] Frontend empty/error states for API down
-- [ ] Operator docs for `.env` and pipeline ops
+- [x] Frontend empty/error states (feed, summary retry, chat limits)
+- [x] Operator docs for `.env` and pipeline ops (README, `.env.example`)
 
 ## 8. Acceptance / exit criteria
 

@@ -11,7 +11,8 @@ This document lists **current** runtime dependencies and **planned** ones by ver
 | `fastapi`, `uvicorn` | HTTP API |
 | `pydantic`, `pydantic-settings` | Settings + schemas |
 | `beanie`, `motor` | MongoDB ODM/async driver |
-| `httpx` | Outbound HTTP (LLM + future collectors) |
+| `httpx` | Outbound HTTP (LLM + live collectors + article fetch) |
+| `apscheduler` (3.x) | Periodic ingest inside the API process |
 | `python-dotenv` | Local env loading |
 | `pytest`, `pytest-asyncio`, `ruff` | Dev/test/lint |
 
@@ -28,16 +29,25 @@ This document lists **current** runtime dependencies and **planned** ones by ver
 | System | Role |
 |---|---|
 | MongoDB 7 (`docker-compose.yml`) | Primary datastore |
-| Groq OpenAI-compatible API | Live LLM explanations (`LLM_BASE_URL=https://api.groq.com/openai/v1`) |
+| Hugging Face Inference Providers router | Default live LLM for on-open summaries and chat (`google/gemma-3-4b-it`, key `HF_TOKEN`) |
+| Groq OpenAI-compatible API | Fallback LLM (`openai/gpt-oss-20b`, key `GROQ_API_KEY`) |
+| GitHub Actions | CI: backend ruff + pytest, frontend lint + test + build |
 
-### External sources (V1 targets)
+### External sources (live, verified Dec 2026)
 
-| Source | Protocol | Auth |
-|---|---|---|
-| OpenAI blog | RSS | None |
-| Anthropic news | HTML | None (fragile) |
-| Hacker News | Algolia HTTP API | None |
-| GitHub Trending | HTML / mirror | None (ToS careful) |
+| Source | Endpoint | Auth | Limits / notes |
+|---|---|---|---|
+| HF Daily Papers | `https://huggingface.co/api/daily_papers` | None (`HF_TOKEN` optional) | Hub API 500 req / 5 min anonymous |
+| HF blog | `https://huggingface.co/blog/feed.xml` | None | Title/link/date only; body fetched on open |
+| HF trending models / datasets / Spaces | `https://huggingface.co/api/{models,datasets,spaces}?sort=trendingScore` | None | `sort=trending` is invalid; "Hub radar" section |
+| arXiv | `https://export.arxiv.org/api/query` (HTTPS) | None | ToU: ≤ 1 request / 3 s, enforced by a shared gate |
+| Hacker News | `https://hn.algolia.com/api/v1/search` | None | 10,000 req / hour / IP |
+| GitHub | `https://api.github.com/search/repositories` | `GITHUB_TOKEN` optional | 10 search req / min unauthenticated; one query per topic |
+| OpenAI News | `https://openai.com/news/rss.xml` | None | |
+| Google DeepMind | `https://deepmind.google/blog/rss.xml` | None | Description often empty |
+| Google Research | `https://research.google/blog/rss/` | None | Mixed topics; AI keyword gate |
+| Meta Engineering | `https://engineering.fb.com/feed/` | None | Mixed topics; AI keyword gate (Meta AI blog has no RSS) |
+| Anthropic news | HTML only | None | Still a stub (no RSS; fragile HTML) |
 
 ---
 
@@ -109,12 +119,13 @@ This document lists **current** runtime dependencies and **planned** ones by ver
 
 | Provider | Base URL | Example models | Used for |
 |---|---|---|---|
-| Groq (current default) | `https://api.groq.com/openai/v1` | `openai/gpt-oss-120b`, `qwen/qwen3.8-27b` | Explain, later chat |
+| HF Inference router (default) | `https://router.huggingface.co/v1` | `google/gemma-3-4b-it` ($0.05 / $0.10 per 1M) | On-open summary, chat |
+| Groq (fallback) | `https://api.groq.com/openai/v1` | `openai/gpt-oss-20b` ($0.17 / $0.36 per 1M) | Fallback summary, chat |
 | OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini`, … | Alternative |
 | OpenRouter | vendor URL | many | Alternative |
 | Mock | n/a | `mock` | Tests / offline |
 
-Env knobs: `USE_MOCK_LLM`, `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`.
+Env knobs: `USE_MOCK_LLM`, `LLM_PROVIDER` (`mock` / `hf_router` / `groq` / `openai_compatible`), `LLM_FALLBACK_PROVIDER`, `HF_TOKEN`, `HF_MODEL`, `GROQ_API_KEY`, `GROQ_MODEL`, `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, and `*_PRICE_INPUT_PER_M` / `*_PRICE_OUTPUT_PER_M` for cost estimates.
 
 ---
 

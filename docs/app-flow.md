@@ -105,24 +105,32 @@ This is the backbone every engineer should know.
 flowchart TD
   sched[SchedulerOrManualRun] --> collectors[SourceCollectors]
   collectors --> normalize[NormalizeCollectedItem]
-  normalize --> dedupe[DedupeByUrlOrHash]
-  dedupe --> extract[SourceAwareExtract]
-  extract --> llm[LlmExplainStructuredJson]
-  llm --> persist[SaveRawItemAndDiscovery]
-  persist --> rank[CompositeRanker]
+  normalize --> dedupe[DedupeByCanonicalUrlOrHash]
+  dedupe --> persist[SaveRawItemNoLlm]
+  persist --> rank[CompositeRankerCheapSignals]
   rank --> api[FeedAPI]
   api --> ui[ReactFeedUI]
+  ui --> open[OpenItem]
+  open --> cache{CachedSummary}
+  cache -->|hit| show[ShowExplanation]
+  cache -->|miss| llm[LlmExplainOnce]
+  llm --> show
+  show --> chat[ChatWithThisPost]
 ```
+
+The LLM is never called at ingest. It runs only when a reader opens an item (once, then cached) or chats with it (rate-limited). See [ADR 0002](./adr/0002-raw-feed-lazy-summaries.md).
 
 ### Ranking (transparent)
 
 Minimum V1 composite:
 
 ```text
-score ≈ freshness + source_tier + relevance
+score = 0.40·freshness(24h half-life) + 0.25·source_tier
+      + 0.20·engagement(log-scaled points / upvotes / trendingScore / stars)
+      + 0.15·AI-relevance(keywords; 1.0 for AI-native sources)
 ```
 
-Later: topic boost (V2), corroboration, engagement percentiles — still documented, not opaque.
+The feed caps items per source (`FEED_MAX_PER_SOURCE`) so one busy source cannot fill it. Later: topic boost (V2), corroboration — still documented, not opaque.
 
 ### Progressive depth (content contract)
 
@@ -139,19 +147,26 @@ Later: topic boost (V2), corroboration, engagement percentiles — still documen
 
 ```text
 Browser
-  → GET /api/v1/feed
+  → GET /api/v1/feed?section=news|hub
   → ListFeed use case
-  → DiscoveryRepository.list_recent + Ranker.rank
-  → JSON cards
-  → optional GET /api/v1/discoveries/{id}
+  → RawItemRepository.list_recent + Ranker.rank (+ per-source cap)
+  → raw cards (title, source, snippet, metrics, summary_status)
+
+Open a card
+  → POST /api/v1/items/{id}/summarize
+  → SummarizeItem: cache hit → return; miss → fetch body if thin → LlmClient.explain → save
+  → explanation sections
+
+Ask a question
+  → POST /api/v1/items/{id}/chat   (429 when over the per-client limit)
+  → ChatWithItem: grounding context from the item text → LlmClient.chat
 ```
 
-Pipeline seed (dev/ops):
+Pipeline (scheduler or ops):
 
 ```text
-POST /api/v1/pipeline/run
-  → RunIngest
-  → collectors + llm + repos
+APScheduler every INGEST_INTERVAL_MINUTES, or POST /api/v1/pipeline/run (X-Pipeline-Token)
+  → RunIngest → live collectors → dedupe → RawItemRepository (no LLM)
 ```
 
 ---
