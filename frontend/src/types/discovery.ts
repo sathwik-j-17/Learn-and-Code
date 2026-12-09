@@ -1,3 +1,31 @@
+export type FeedSection = 'news' | 'hub'
+export type SummaryStatus = 'none' | 'ready' | 'failed'
+
+/** A raw feed card: no LLM output, only source text, metadata and a cheap rank score. */
+export interface FeedItem {
+  id: string
+  title: string
+  snippet: string
+  url: string
+  source_name: string
+  source_type: string
+  section: FeedSection
+  published_at: string | null
+  collected_at: string
+  metrics: Record<string, number>
+  tags: string[]
+  extra: Record<string, string>
+  rank_score: number
+  summary_status: SummaryStatus
+}
+
+export interface FeedResponse {
+  items: FeedItem[]
+  count: number
+  section: FeedSection | null
+}
+
+/** Plain-language explanation, generated the first time an item is opened and cached. */
 export interface Discovery {
   id: string
   raw_item_id: string
@@ -11,7 +39,6 @@ export interface Discovery {
   deep_dive: string
   uncertainty_notes: string
   relevance_score: number
-  rank_score: number
   source_name: string
   source_type: string
   source_url: string
@@ -20,23 +47,34 @@ export interface Discovery {
   prompt_version: string
   generated_at: string
   published_at: string | null
+  provider: string
+  input_tokens: number
+  output_tokens: number
+  cost_usd: number
 }
 
-export interface FeedResponse {
-  items: Discovery[]
-  count: number
+export interface ItemDetail {
+  item: FeedItem
+  summary: Discovery | null
+}
+
+export interface SummarizeResponse {
+  item_id: string
+  cached: boolean
+  summary: Discovery
 }
 
 export interface PipelineRunResponse {
   ok: boolean
-  total_explained: number
+  total_created: number
   sources: Array<{
     source_name: string
     collected: number
     created: number
     duplicates: number
-    explained: number
+    skipped: number
     failed: number
+    duration_ms: number
     errors: string[]
   }>
 }

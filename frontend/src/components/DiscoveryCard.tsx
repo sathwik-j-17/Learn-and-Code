@@ -1,41 +1,58 @@
-import type { Discovery } from '../types/discovery'
+import type { FeedItem } from '../types/discovery'
+import { formatMetrics, relativeTime } from './format'
 
 interface Props {
-  discovery: Discovery
+  item: FeedItem
   selected: boolean
   onSelect: (id: string) => void
 }
 
-export function DiscoveryCard({ discovery, selected, onSelect }: Props) {
+/** Raw feed card: title, source, extractive snippet, cheap metadata. No AI summary here. */
+export function DiscoveryCard({ item, selected, onSelect }: Props) {
+  const metrics = formatMetrics(item)
+  const when = relativeTime(item.published_at ?? item.collected_at)
   return (
     <article
       className={`card ${selected ? 'card--selected' : ''}`}
-      onClick={() => onSelect(discovery.id)}
+      onClick={() => onSelect(item.id)}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
-          onSelect(discovery.id)
+          onSelect(item.id)
         }
       }}
       role="button"
+      aria-label={item.title}
       tabIndex={0}
     >
       <header className="card__meta">
-        <span className="card__category">{discovery.category}</span>
-        <span className="card__source">{discovery.source_name}</span>
+        <span className="card__category">{item.source_name}</span>
+        {when ? <span className="card__source">{when}</span> : null}
+        {metrics.map((m) => (
+          <span key={m} className="card__metric">
+            {m}
+          </span>
+        ))}
+        {item.summary_status === 'ready' ? (
+          <span className="card__badge">Summary ready</span>
+        ) : null}
       </header>
-      <h2 className="card__title">{discovery.title}</h2>
-      <p className="card__summary">{discovery.summary_30s}</p>
-      <p className="card__why">
-        <strong>Why it matters:</strong> {discovery.why_it_matters}
-      </p>
+      <h2 className="card__title">{item.title}</h2>
+      {item.snippet ? <p className="card__summary">{item.snippet}</p> : null}
       <footer className="card__actions">
-        <button type="button" className="linkish" onClick={() => onSelect(discovery.id)}>
-          Read explanation
+        <button
+          type="button"
+          className="linkish"
+          onClick={(event) => {
+            event.stopPropagation()
+            onSelect(item.id)
+          }}
+        >
+          Explain this
         </button>
         <a
           className="linkish"
-          href={discovery.source_url}
+          href={item.url}
           target="_blank"
           rel="noreferrer"
           onClick={(event) => event.stopPropagation()}

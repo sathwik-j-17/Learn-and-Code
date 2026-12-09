@@ -27,7 +27,10 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     feed_default_limit: int = 20
-    prompt_version: str = "v1"
+
+    # Lazy summaries: fetch the article body on first open when the stored extract
+    # is shorter than this many characters (e.g. title-only RSS items).
+    article_fetch_min_chars: int = 400
 
 
 @lru_cache

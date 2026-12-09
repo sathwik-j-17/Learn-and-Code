@@ -4,7 +4,7 @@ from typing import Any
 
 import httpx
 
-from app.adapters.llm.prompts import PROMPT_VERSION, SYSTEM_PROMPT, build_user_prompt
+from app.adapters.llm.prompts import PROMPT_VERSION, SYSTEM_PROMPT, build_user_prompt, item_text
 from app.core.settings import Settings
 from app.domain.entities import CollectedItem, ExplanationResult, RawItemRecord
 from app.domain.enums import Category
@@ -29,7 +29,7 @@ class OpenAICompatibleLlmClient:
                 {
                     "role": "user",
                     "content": build_user_prompt(
-                        item.title, item.url, item.source_name, item.extracted_content
+                        item.title, item.url, item.source_name, item_text(item)
                     ),
                 },
             ],

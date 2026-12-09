@@ -234,3 +234,77 @@ a {
     grid-template-columns: 1fr;
   }
 }
+
+/* Raw feed cards, tabs, on-open summary */
+
+.tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.tabs__tab {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.45rem 1rem;
+  background: transparent;
+  color: var(--accent-ink);
+  cursor: pointer;
+}
+
+.tabs__tab--active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+
+.card__meta {
+  flex-wrap: wrap;
+}
+
+.card__metric {
+  color: var(--muted);
+}
+
+.card__badge {
+  color: var(--accent-ink);
+  background: rgba(15, 106, 91, 0.1);
+  border-radius: 999px;
+  padding: 0 0.5rem;
+}
+
+.detail details {
+  margin: 0 0 0.75rem;
+}
+
+.detail details summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 0.35rem;
+}
+
+.detail__provenance {
+  font-size: 0.8rem;
+  color: var(--muted) !important;
+}
+
+.layout__feed {
+  min-width: 0;
+}
+
+.detail {
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+}
+
+@media (max-width: 900px) {
+  .detail {
+    position: static;
+    max-height: none;
+  }
+}

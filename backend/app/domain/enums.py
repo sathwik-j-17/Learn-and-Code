@@ -2,17 +2,70 @@ from enum import Enum
 
 
 class SourceType(str, Enum):
+    # Stub / legacy sources (kept for offline dev and tests)
     GITHUB_TRENDING = "github_trending"
     OPENAI_BLOG = "openai_blog"
     ANTHROPIC_NEWS = "anthropic_news"
     HACKER_NEWS = "hacker_news"
+    # Live sources
+    HF_DAILY_PAPERS = "hf_daily_papers"
+    HF_BLOG = "hf_blog"
+    HF_MODELS = "hf_models"
+    HF_DATASETS = "hf_datasets"
+    HF_SPACES = "hf_spaces"
+    ARXIV = "arxiv"
+    GITHUB_SEARCH = "github_search"
+    DEEPMIND_BLOG = "deepmind_blog"
+    GOOGLE_RESEARCH_BLOG = "google_research_blog"
+    META_ENGINEERING = "meta_engineering"
+
+
+class FeedSection(str, Enum):
+    """Where an item shows up in the UI.
+
+    ``news`` is the main discovery feed (posts, papers, repos, discussions).
+    ``hub`` is the "Hub radar": trending Hugging Face models, datasets and Spaces,
+    which are noisy and kept out of the main feed.
+    """
+
+    NEWS = "news"
+    HUB = "hub"
+
+
+HUB_SOURCE_TYPES = frozenset(
+    {SourceType.HF_MODELS, SourceType.HF_DATASETS, SourceType.HF_SPACES}
+)
+
+
+def section_for(source_type: SourceType) -> FeedSection:
+    return FeedSection.HUB if source_type in HUB_SOURCE_TYPES else FeedSection.NEWS
 
 
 class ProcessingStatus(str, Enum):
+    """Lifecycle of a raw item.
+
+    Ingest only ever writes ``collected``. ``explained`` / ``failed`` describe the
+    on-demand summary generated when a reader first opens the item.
+    """
+
     COLLECTED = "collected"
     EXPLAINED = "explained"
     FAILED = "failed"
     SKIPPED_DUPLICATE = "skipped_duplicate"
+
+
+class SummaryStatus(str, Enum):
+    NONE = "none"
+    READY = "ready"
+    FAILED = "failed"
+
+    @classmethod
+    def from_processing(cls, status: ProcessingStatus) -> "SummaryStatus":
+        if status == ProcessingStatus.EXPLAINED:
+            return cls.READY
+        if status == ProcessingStatus.FAILED:
+            return cls.FAILED
+        return cls.NONE
 
 
 class Category(str, Enum):

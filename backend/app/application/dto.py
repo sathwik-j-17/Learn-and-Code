@@ -1,5 +1,7 @@
 from dataclasses import dataclass, field
 
+from app.domain.entities import RankedDiscovery, RawItemRecord
+
 
 @dataclass
 class SourceRunResult:
@@ -7,15 +9,16 @@ class SourceRunResult:
     collected: int = 0
     created: int = 0
     duplicates: int = 0
-    explained: int = 0
+    skipped: int = 0
     failed: int = 0
+    duration_ms: int = 0
     errors: list[str] = field(default_factory=list)
 
 
 @dataclass
 class PipelineRunResult:
     sources: list[SourceRunResult] = field(default_factory=list)
-    total_explained: int = 0
+    total_created: int = 0
 
     @property
     def ok(self) -> bool:
@@ -25,4 +28,20 @@ class PipelineRunResult:
 @dataclass
 class FeedQuery:
     limit: int = 20
-    category: str | None = None
+    section: str | None = None
+    source_type: str | None = None
+
+
+@dataclass
+class SummaryOutcome:
+    raw: RawItemRecord
+    discovery: RankedDiscovery
+    cached: bool
+
+
+class ItemNotFoundError(LookupError):
+    """Raised when a raw item id does not exist."""
+
+
+class SummaryGenerationError(RuntimeError):
+    """Raised when every configured LLM provider failed to summarise an item."""

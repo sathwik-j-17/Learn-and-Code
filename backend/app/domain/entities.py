@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from app.domain.enums import Category, ProcessingStatus, SourceType
+from app.domain.enums import Category, ProcessingStatus, SourceType, SummaryStatus
 
 
 def utc_now() -> datetime:
@@ -11,7 +11,13 @@ def utc_now() -> datetime:
 
 @dataclass(frozen=True)
 class CollectedItem:
-    """Normalized item produced by a collector before persistence."""
+    """Normalized item produced by a collector before persistence.
+
+    ``extracted_content`` is the cheap, extractive text the source gave us (abstract,
+    RSS description, repo description...). No LLM output is ever stored here.
+    ``metrics`` carries popularity signals used for ranking, e.g. ``points``,
+    ``upvotes``, ``trending_score``, ``stars``, ``likes``, ``downloads``, ``comments``.
+    """
 
     source_name: str
     source_type: SourceType
@@ -21,6 +27,9 @@ class CollectedItem:
     published_at: datetime | None = None
     content_hash: str = ""
     external_id: str = ""
+    metrics: dict[str, float] = field(default_factory=dict)
+    tags: list[str] = field(default_factory=list)
+    extra: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -38,6 +47,38 @@ class RawItemRecord:
     collected_at: datetime
     published_at: datetime | None = None
     external_id: str = ""
+    canonical_url: str = ""
+    metrics: dict[str, float] = field(default_factory=dict)
+    tags: list[str] = field(default_factory=list)
+    extra: dict[str, str] = field(default_factory=dict)
+    full_text: str = ""
+    """Article body fetched lazily (on first summary/chat) when the extract is thin."""
+
+    @property
+    def summary_status(self) -> SummaryStatus:
+        return SummaryStatus.from_processing(self.processing_status)
+
+    @property
+    def best_text(self) -> str:
+        """Longest grounded text we have for this item (body if fetched, else extract)."""
+        body = self.full_text.strip()
+        extract = self.extracted_content.strip()
+        if body and len(body) > len(extract):
+            return body
+        return extract
+
+
+@dataclass
+class LlmUsage:
+    """Token usage and estimated cost of a single LLM call."""
+
+    provider: str
+    model: str
+    operation: str = ""
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+    latency_ms: int = 0
 
 
 @dataclass
@@ -56,11 +97,12 @@ class ExplanationResult:
     relevance_score: float
     model: str
     prompt_version: str
+    usage: LlmUsage | None = None
 
 
 @dataclass
 class DiscoveryDraft:
-    """Discovery ready to persist, linked to a raw item."""
+    """Discovery (cached explanation) ready to persist, linked to a raw item."""
 
     raw_item_id: str
     explanation: ExplanationResult
@@ -68,11 +110,12 @@ class DiscoveryDraft:
     rank_score: float = 0.0
     generated_at: datetime = field(default_factory=utc_now)
     id: str = field(default_factory=lambda: str(uuid4()))
+    content_hash: str = ""
 
 
 @dataclass
 class RankedDiscovery:
-    """Discovery as returned to the feed."""
+    """A cached explanation for one raw item."""
 
     id: str
     raw_item_id: str
@@ -95,3 +138,31 @@ class RankedDiscovery:
     prompt_version: str
     generated_at: datetime
     published_at: datetime | None = None
+    content_hash: str = ""
+    provider: str = ""
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+
+
+@dataclass
+class FeedItem:
+    """A raw item as shown in the feed: no LLM output, cheap rank score."""
+
+    raw: RawItemRecord
+    rank_score: float
+    snippet: str
+    section: str
+
+
+@dataclass
+class ChatMessage:
+    role: str  # "user" | "assistant"
+    content: str
+
+
+@dataclass
+class ChatReply:
+    content: str
+    model: str
+    usage: LlmUsage | None = None

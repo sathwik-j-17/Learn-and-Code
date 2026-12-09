@@ -1,34 +1,100 @@
+import math
 from collections.abc import Sequence
 from datetime import datetime, timezone
 
-from app.domain.entities import RankedDiscovery
+from app.domain.entities import RawItemRecord
 from app.domain.enums import SourceType
+from app.domain.text import ai_relevance
 
 SOURCE_TIER_WEIGHTS: dict[str, float] = {
+    # First-party lab posts
     SourceType.OPENAI_BLOG.value: 1.0,
     SourceType.ANTHROPIC_NEWS.value: 1.0,
+    SourceType.DEEPMIND_BLOG.value: 0.95,
+    SourceType.GOOGLE_RESEARCH_BLOG.value: 0.85,
+    SourceType.META_ENGINEERING.value: 0.8,
+    SourceType.HF_BLOG.value: 0.85,
+    # Papers
+    SourceType.HF_DAILY_PAPERS.value: 0.9,
+    SourceType.ARXIV.value: 0.6,
+    # Community / repos
     SourceType.HACKER_NEWS.value: 0.7,
     SourceType.GITHUB_TRENDING.value: 0.65,
+    SourceType.GITHUB_SEARCH.value: 0.65,
+    # Hub radar
+    SourceType.HF_MODELS.value: 0.8,
+    SourceType.HF_DATASETS.value: 0.6,
+    SourceType.HF_SPACES.value: 0.65,
+}
+
+# Sources that are AI-focused by construction (no keyword gate needed).
+AI_NATIVE_SOURCES = frozenset(
+    {
+        SourceType.OPENAI_BLOG.value,
+        SourceType.ANTHROPIC_NEWS.value,
+        SourceType.DEEPMIND_BLOG.value,
+        SourceType.HF_BLOG.value,
+        SourceType.HF_DAILY_PAPERS.value,
+        SourceType.ARXIV.value,
+        SourceType.HF_MODELS.value,
+        SourceType.HF_DATASETS.value,
+        SourceType.HF_SPACES.value,
+    }
+)
+
+# Popularity metric → value that counts as "very popular" (score 1.0, log scale).
+ENGAGEMENT_REFERENCE: dict[str, float] = {
+    "points": 300.0,  # HN
+    "comments": 200.0,  # HN / HF papers
+    "upvotes": 50.0,  # HF daily papers
+    "trending_score": 500.0,  # HF hub
+    "likes": 1000.0,  # HF hub
+    "stars": 1000.0,  # GitHub
 }
 
 HALF_LIFE_HOURS = 24.0
 
+WEIGHTS = {"freshness": 0.40, "tier": 0.25, "engagement": 0.20, "relevance": 0.15}
+
 
 class CompositeRanker:
-    """Transparent score: freshness + source tier + relevance."""
+    """Transparent, LLM-free score: freshness + source tier + engagement + AI relevance.
 
-    def score(self, discovery: RankedDiscovery) -> float:
-        freshness = self._freshness(discovery.published_at or discovery.generated_at)
-        tier = SOURCE_TIER_WEIGHTS.get(discovery.source_type, 0.5)
-        relevance = max(0.0, min(1.0, discovery.relevance_score))
-        return round(0.40 * freshness + 0.30 * tier + 0.30 * relevance, 4)
+    Items without a publish date (e.g. trending Hub repos) fall back to when we
+    collected them, so "trending now" stays fresh.
+    """
 
-    def rank(self, discoveries: Sequence[RankedDiscovery]) -> list[RankedDiscovery]:
-        scored: list[RankedDiscovery] = []
-        for item in discoveries:
-            item.rank_score = self.score(item)
-            scored.append(item)
-        return sorted(scored, key=lambda d: d.rank_score, reverse=True)
+    def score(self, item: RawItemRecord) -> float:
+        when = item.published_at or item.collected_at
+        source = item.source_type.value
+        parts = {
+            "freshness": self._freshness(when),
+            "tier": SOURCE_TIER_WEIGHTS.get(source, 0.5),
+            "engagement": self.engagement(item.metrics),
+            "relevance": self.relevance(item),
+        }
+        total = sum(WEIGHTS[k] * v for k, v in parts.items())
+        return round(max(0.0, min(1.0, total)), 4)
+
+    def rank(self, items: Sequence[RawItemRecord]) -> list[tuple[RawItemRecord, float]]:
+        scored = [(item, self.score(item)) for item in items]
+        return sorted(scored, key=lambda pair: pair[1], reverse=True)
+
+    @staticmethod
+    def engagement(metrics: dict[str, float]) -> float:
+        best = 0.0
+        for key, reference in ENGAGEMENT_REFERENCE.items():
+            value = float(metrics.get(key, 0.0) or 0.0)
+            if value <= 0:
+                continue
+            best = max(best, min(1.0, math.log1p(value) / math.log1p(reference)))
+        return round(best, 4)
+
+    @staticmethod
+    def relevance(item: RawItemRecord) -> float:
+        if item.source_type.value in AI_NATIVE_SOURCES:
+            return 1.0
+        return ai_relevance(item.title, item.extracted_content[:1000], " ".join(item.tags))
 
     @staticmethod
     def _freshness(when: datetime) -> float:

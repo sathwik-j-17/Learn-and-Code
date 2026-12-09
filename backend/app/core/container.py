@@ -1,13 +1,17 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from app.adapters.collectors import build_stub_collectors
 from app.adapters.llm import build_llm_client
+from app.adapters.llm.prompts import PROMPT_VERSION
 from app.adapters.persistence import MongoDiscoveryRepository, MongoRawItemRepository
 from app.adapters.ranking import CompositeRanker
 from app.application.ingest import RunIngest
-from app.application.list_feed import GetDiscovery, ListFeed
+from app.application.list_feed import GetDiscovery, GetItem, ListFeed
+from app.application.locks import KeyedLocks
+from app.application.summarize import SummarizeItem
 from app.core.settings import Settings, get_settings
 from app.domain.ports import (
+    ArticleFetcher,
     Collector,
     DiscoveryRepository,
     LlmClient,
@@ -24,18 +28,33 @@ class AppContainer:
     discoveries: DiscoveryRepository
     llm: LlmClient
     ranker: Ranker
+    fetcher: ArticleFetcher | None = None
+    locks: KeyedLocks = field(default_factory=KeyedLocks)
 
     def run_ingest(self) -> RunIngest:
-        return RunIngest(
-            collectors=self.collectors,
+        return RunIngest(collectors=self.collectors, raw_items=self.raw_items)
+
+    def list_feed(self) -> ListFeed:
+        return ListFeed(raw_items=self.raw_items, ranker=self.ranker)
+
+    def get_item(self) -> GetItem:
+        return GetItem(
+            raw_items=self.raw_items,
+            discoveries=self.discoveries,
+            ranker=self.ranker,
+            prompt_version=PROMPT_VERSION,
+        )
+
+    def summarize_item(self) -> SummarizeItem:
+        return SummarizeItem(
             raw_items=self.raw_items,
             discoveries=self.discoveries,
             llm=self.llm,
-            ranker=self.ranker,
+            locks=self.locks,
+            prompt_version=PROMPT_VERSION,
+            fetcher=self.fetcher,
+            min_extract_chars=self.settings.article_fetch_min_chars,
         )
-
-    def list_feed(self) -> ListFeed:
-        return ListFeed(discoveries=self.discoveries, ranker=self.ranker)
 
     def get_discovery(self) -> GetDiscovery:
         return GetDiscovery(discoveries=self.discoveries)
