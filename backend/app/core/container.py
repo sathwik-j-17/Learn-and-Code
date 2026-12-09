@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 
-from app.adapters.collectors import build_stub_collectors
+from app.adapters.collectors import HttpxFetcher, build_collectors
+from app.adapters.fetch import HttpArticleFetcher
 from app.adapters.llm import build_llm_client
 from app.adapters.llm.prompts import PROMPT_VERSION
 from app.adapters.persistence import MongoDiscoveryRepository, MongoRawItemRepository
@@ -62,9 +63,16 @@ class AppContainer:
 
 def build_container(settings: Settings | None = None) -> AppContainer:
     cfg = settings or get_settings()
+    http = HttpxFetcher(
+        timeout_seconds=cfg.http_timeout_seconds,
+        host_tokens={"huggingface.co": cfg.hf_token, "api.github.com": cfg.github_token},
+    )
     return AppContainer(
         settings=cfg,
-        collectors=build_stub_collectors(),
+        collectors=build_collectors(cfg, http),
+        fetcher=HttpArticleFetcher(
+            HttpxFetcher(timeout_seconds=cfg.http_timeout_seconds, max_bytes=3_000_000)
+        ),
         raw_items=MongoRawItemRepository(),
         discoveries=MongoDiscoveryRepository(),
         llm=build_llm_client(cfg),

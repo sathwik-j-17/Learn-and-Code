@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?><rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">
+    <channel>
+        <title><![CDATA[OpenAI News]]></title>
+        <description><![CDATA[The OpenAI blog]]></description>
+        <link>https://openai.com/news</link>
+        <image>
+            <url>https://openai.com/apple-icon.png</url>
+            <title>OpenAI News</title>
+            <link>https://openai.com/news</link>
+        </image>
+        <generator>OpenAI</generator>
+        <lastBuildDate>Wed, 09 Dec 2026 16:23:09 GMT</lastBuildDate>
+        <atom:link href="https://openai.com/news/rss.xml" rel="self" type="application/rss+xml"/>
+        <language><![CDATA[en-US]]></language>
+        <item>
+            <title><![CDATA[How Mazda and OpenAI are rethinking automotive design with Astra]]></title>
+            <description><![CDATA[Mazda and OpenAI explore AI agents for automotive design, using simulations to test crash components, improve aerodynamics, and inform future research.]]></description>
+            <link>https://openai.com/index/mazda-openai-automotive-design-astra</link>
+            <guid isPermaLink="true">https://openai.com/index/mazda-openai-automotive-design-astra</guid>
+            <category><![CDATA[AI Adoption]]></category>
+            <pubDate>Wed, 09 Dec 2026 16:00:00 GMT</pubDate>
+        </item>
+        <item>
+            <title><![CDATA[Scaling a coordinated response to critical vulnerabilities]]></title>
+            <description><![CDATA[Learn how OpenAI uses Codex to coordinate vulnerability response, assess risks across software products, and test defenses before patches are available.]]></description>
+            <link>https://openai.com/index/vulnerability-response-with-ai</link>
+            <guid isPermaLink="true">https://openai.com/index/vulnerability-response-with-ai</guid>
+            <category><![CDATA[Security]]></category>
+            <pubDate>Tue, 08 Dec 2026 18:00:00 GMT</pubDate>
+        </item>
+ </channel>
+</rss>

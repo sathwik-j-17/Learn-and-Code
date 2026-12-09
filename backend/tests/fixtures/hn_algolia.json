@@ -1,0 +1,105 @@
+{
+ "exhaustive": {
+  "nbHits": false,
+  "typo": false
+ },
+ "exhaustiveNbHits": false,
+ "exhaustiveTypo": false,
+ "hits": [
+  {
+   "_tags": [
+    "story",
+    "author_adir15",
+    "story_50825033"
+   ],
+   "author": "adir15",
+   "children": [
+    50825034
+   ],
+   "created_at": "2026-12-09T16:48:20Z",
+   "created_at_i": 1796834900,
+   "num_comments": 0,
+   "objectID": "50825033",
+   "points": 1,
+   "story_id": 50825033,
+   "title": "Puzzle Game to Learn AI",
+   "updated_at": "2026-12-09T16:49:21Z",
+   "url": "https://botzoop.lumenharbor.co.uk/"
+  },
+  {
+   "_tags": [
+    "story",
+    "author_rndsignals",
+    "story_50824844"
+   ],
+   "author": "rndsignals",
+   "created_at": "2026-12-09T16:37:34Z",
+   "created_at_i": 1796834254,
+   "num_comments": 0,
+   "objectID": "50824844",
+   "points": 4,
+   "story_id": 50824844,
+   "title": "Musk's AI data center pollution visible from space: 69 turbines, 19x the limit",
+   "updated_at": "2026-12-09T16:44:51Z",
+   "url": "https://www.tomshardware.com/tech-industry/data-centers/elon-musks-spacexsi-ai-data-center-emitting-so-much-pollution-the-nitrogen-dioxide-plume-is-visible-from-space-69-portable-gas-turbines-emit-19x-the-permitted-rate-mississippi-gas-turbines-were-driving-1-200-kg-per-hour-of-emissions"
+  },
+  {
+   "_tags": [
+    "story",
+    "author_yafb",
+    "story_50824459",
+    "show_hn"
+   ],
+   "author": "yafb",
+   "children": [
+    50824490
+   ],
+   "created_at": "2026-12-09T16:14:59Z",
+   "created_at_i": 1796832899,
+   "num_comments": 0,
+   "objectID": "50824459",
+   "points": 2,
+   "story_id": 50824459,
+   "title": "Show HN: The coding agent for LLMs that run on your own machine. Warm KV fcache",
+   "updated_at": "2026-12-09T16:22:08Z",
+   "url": "https://github.com/francescobianco/opencola"
+  },
+  {
+   "_tags": [
+    "story",
+    "author_1970-01-01",
+    "story_50824419"
+   ],
+   "author": "1970-01-01",
+   "created_at": "2026-12-09T16:11:51Z",
+   "created_at_i": 1796832711,
+   "num_comments": 0,
+   "objectID": "50824419",
+   "points": 1,
+   "story_id": 50824419,
+   "title": "Juno/MSL Sdram Vulnerability (2016)",
+   "updated_at": "2026-12-09T16:12:38Z",
+   "url": "https://llis.nasa.gov/lesson/16303"
+  }
+ ],
+ "hitsPerPage": 4,
+ "nbHits": 125825,
+ "nbPages": 250,
+ "page": 0,
+ "params": "query=LLM&tags=story&hitsPerPage=4&advancedSyntax=true&analyticsTags=backend",
+ "processingTimeMS": 21,
+ "processingTimingsMS": {
+  "_request": {
+   "queue": 1,
+   "roundTrip": 23
+  },
+  "fetch": {
+   "query": 1,
+   "scanning": 19,
+   "total": 21
+  },
+  "total": 21
+ },
+ "query": "LLM",
+ "serverTimeMS": 23
+}

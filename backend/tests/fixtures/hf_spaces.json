@@ -1,0 +1,29 @@
+[
+ {
+  "_id": "6b0d6fc369a986c8d1f1e886",
+  "id": "baidu/Unlimited-SVG",
+  "likes": 244,
+  "trendingScore": 129,
+  "private": false,
+  "sdk": "gradio",
+  "tags": [
+   "gradio",
+   "region:us"
+  ],
+  "createdAt": "2026-11-30T12:44:51.000Z"
+ },
+ {
+  "_id": "6b06d5467ea9e28cbc07467e",
+  "id": "kandinskylab/Kandinsky-ImageSR-2.0-Demo",
+  "likes": 385,
+  "trendingScore": 120,
+  "private": false,
+  "sdk": "gradio",
+  "tags": [
+   "gradio",
+   "ml-intern",
+   "region:us"
+  ],
+  "createdAt": "2026-11-25T12:32:06.000Z"
+ }
+]

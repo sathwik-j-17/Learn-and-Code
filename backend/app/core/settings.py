@@ -28,6 +28,21 @@ class Settings(BaseSettings):
 
     feed_default_limit: int = 20
 
+    # Collectors. COLLECTOR_MODE=stub uses offline fixtures (no network).
+    collector_mode: Literal["live", "stub"] = "live"
+    enabled_sources: str = ""  # comma-separated subset of LIVE_SOURCES; empty = all
+    source_item_limit: int = 15
+    http_timeout_seconds: float = 15.0
+    hf_token: str = ""  # optional: higher Hub API limits; also used for the HF router
+    github_token: str = ""  # optional: GitHub search goes from 10 to 30 requests/min
+    hn_queries: str = "LLM,OpenAI,Anthropic,AI agents,machine learning"
+    hn_min_points: int = 20
+    hn_lookback_hours: int = 48
+    arxiv_categories: str = "cs.AI,cs.LG,cs.CL"
+    github_search_topics: str = "llm,ai-agents,generative-ai"
+    github_lookback_days: int = 7
+    github_min_stars: int = 20
+
     # Lazy summaries: fetch the article body on first open when the stored extract
     # is shorter than this many characters (e.g. title-only RSS items).
     article_fetch_min_chars: int = 400

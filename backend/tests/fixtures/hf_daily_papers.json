@@ -1,0 +1,274 @@
+[
+ {
+  "paper": {
+   "id": "2612.07966",
+   "authors": [
+    {
+     "_id": "6b163c4a6b47ddc4e3d42c98",
+     "name": "Haodong Li",
+     "hidden": false
+    },
+    {
+     "_id": "6b163c4a6b47ddc4e3d42c99",
+     "name": "Shaoteng Liu",
+     "hidden": false
+    },
+    {
+     "_id": "6b163c4a6b47ddc4e3d42c9a",
+     "name": "Wei Huang",
+     "hidden": false
+    },
+    {
+     "_id": "6b163c4a6b47ddc4e3d42c9b",
+     "name": "Tianyu Wang",
+     "hidden": false
+    },
+    {
+     "_id": "6b163c4a6b47ddc4e3d42c9c",
+     "name": "Chongjian Ge",
+     "hidden": false
+    },
+    {
+     "_id": "6b163c4a6b47ddc4e3d42c9d",
+     "name": "Shuai Yang",
+     "hidden": false
+    },
+    {
+     "_id": "6b163c4a6b47ddc4e3d42c9e",
+     "name": "Chenzhi Liu",
+     "hidden": false
+    },
+    {
+     "_id": "6b163c4a6b47ddc4e3d42c9f",
+     "name": "Zanyi Wang",
+     "hidden": false
+    },
+    {
+     "_id": "6b163c4a6b47ddc4e3d42ca0",
+     "name": "Xi Chen",
+     "hidden": false
+    },
+    {
+     "_id": "6b163c4a6b47ddc4e3d42ca1",
+     "name": "Xiaojuan Qi",
+     "hidden": false
+    },
+    {
+     "_id": "6b163c4a6b47ddc4e3d42ca2",
+     "name": "Yukang Chen",
+     "hidden": false
+    },
+    {
+     "_id": "6b163c4a6b47ddc4e3d42ca3",
+     "name": "Zhe Lin",
+     "hidden": false
+    },
+    {
+     "_id": "6b163c4a6b47ddc4e3d42ca4",
+     "name": "Manmohan Chandraker",
+     "hidden": false
+    }
+   ],
+   "mediaUrls": [
+    "https://cdn-uploads.huggingface.co/production/uploads/641d211e353524fe41f16387/Sd7eQJ1DQGV_gRhnIzgWP.mp4"
+   ],
+   "publishedAt": "2026-12-04T00:00:00.000Z",
+   "submittedOnDailyAt": "2026-12-09T00:00:00.000Z",
+   "title": "A Simple World Action Model",
+   "submittedOnDailyBy": {
+    "_id": "641d211e353524fe41f16387",
+    "avatarUrl": "https://cdn-avatars.huggingface.co/v1/production/uploads/641d211e353524fe41f16387/r4erwZIexBhjE6LHLtqvR.jpeg",
+    "isPro": false,
+    "fullname": "Haodong Li",
+    "user": "haodongli",
+    "type": "user",
+    "name": "haodongli"
+   },
+   "summary": "World action models (WAMs) use visual world modeling to guide action prediction from current observations. In the setting of next-action-chunk prediction on tasks seen during training, existing WAMs often use downstream visual fine-tuning, future imagination, and iterative action denoising to turn pretrained vision models into robot policies. But are these mechanisms necessary? We show that good pretrained visual features suffice. We introduce FAR (feature-to-action regression), a simple and fast WAM recipe that regresses actions directly from frozen visual features using only an L_1 loss. It generates action chunks in one forward pass without future imagination and keeps the vision backbones fixed during training. We implement FAR with seven pretrained visual encoders and evaluate it on LIBERO, RoboTwin 2.0, and real-world conveyor grasping tasks. Our best configurations achieve 98.50% success on LIBERO and 93.00% on RoboTwin 2.0, comparable to leading WAMs. On real-world conveyor grasping tasks, FAR achieves 60% success at 6.0 cm/s, compared with 0% for FastWAM and \u03c0_{0.5}. Thanks to FAR's algorithmic simplicity and hardware acceleration, our fastest configurations achieve median H100 latencies of 5.70 ms on LIBERO and 5.72 ms on RoboTwin 2.0 (I/O excluded). To our knowledge, in this setting, FAR is one of the simplest and fastest (when hardware accelerated) WAM recipes to date, with highly competitive performance. Project page: https://haodong2000.github.io/FAR/",
+   "upvotes": 3,
+   "discussionId": "6b163c4b6b47ddc4e3d42ca5",
+   "projectPage": "https://haodong2000.github.io/FAR/",
+   "githubRepo": "https://github.com/adobe-research/ASimpleWAM",
+   "githubRepoAddedBy": "user",
+   "ai_summary": "A simple feature-to-action regression method regresses action chunks directly from frozen pretrained visual features with an L1 loss, achieving competitive robot manipulation success and low latency without future imagination or iterative denoising.",
+   "ai_keywords": [
+    "World action models (WAMs)",
+    "visual world modeling",
+    "action prediction",
+    "next-action-chunk prediction",
+    "downstream visual fine-tuning",
+    "future imagination",
+    "iterative action denoising",
+    "pretrained vision models",
+    "robot policies",
+    "pretrained visual features",
+    "feature-to-action regression (FAR)",
+    "frozen visual features",
+    "L1 loss",
+    "action chunks",
+    "forward pass",
+    "vision backbones",
+    "pretrained visual encoders",
+    "LIBERO",
+    "RoboTwin 2.0",
+    "conveyor grasping",
+    "FastWAM",
+    "\u03c0_{0.5}",
+    "H100 latencies"
+   ],
+   "ai_summary_model": "deepseek-ai/DeepSeek-V4.1-Flash"
+  },
+  "publishedAt": "2026-12-03T19:00:00.000Z",
+  "title": "A Simple World Action Model",
+  "summary": "World action models (WAMs) use visual world modeling to guide action prediction from current observations. In the setting of next-action-chunk prediction on tasks seen during training, existing WAMs often use downstream visual fine-tuning, future imagination, and iterative action denoising to turn pretrained vision models into robot policies. But are these mechanisms necessary? We show that good pretrained visual features suffice. We introduce FAR (feature-to-action regression), a simple and fast WAM recipe that regresses actions directly from frozen visual features using only an L_1 loss. It generates action chunks in one forward pass without future imagination and keeps the vision backbones fixed during training. We implement FAR with seven pretrained visual encoders and evaluate it on LIBERO, RoboTwin 2.0, and real-world conveyor grasping tasks. Our best configurations achieve 98.50% success on LIBERO and 93.00% on RoboTwin 2.0, comparable to leading WAMs. On real-world conveyor grasping tasks, FAR achieves 60% success at 6.0 cm/s, compared with 0% for FastWAM and \u03c0_{0.5}. Thanks to FAR's algorithmic simplicity and hardware acceleration, our fastest configurations achieve median H100 latencies of 5.70 ms on LIBERO and 5.72 ms on RoboTwin 2.0 (I/O excluded). To our knowledge, in this setting, FAR is one of the simplest and fastest (when hardware accelerated) WAM recipes to date, with highly competitive performance. Project page: https://haodong2000.github.io/FAR/",
+  "mediaUrls": [
+   "https://cdn-uploads.huggingface.co/production/uploads/641d211e353524fe41f16387/Sd7eQJ1DQGV_gRhnIzgWP.mp4"
+  ],
+  "thumbnail": "https://cdn-thumbnails.huggingface.co/social-thumbnails/papers/2612.07966.png",
+  "numComments": 1,
+  "submittedBy": {
+   "_id": "641d211e353524fe41f16387",
+   "avatarUrl": "https://cdn-avatars.huggingface.co/v1/production/uploads/641d211e353524fe41f16387/r4erwZIexBhjE6LHLtqvR.jpeg",
+   "fullname": "Haodong Li",
+   "name": "haodongli",
+   "type": "user",
+   "isPro": false,
+   "isHf": false,
+   "isHfAdmin": false,
+   "isMod": false,
+   "followerCount": 41,
+   "isUserFollowing": false
+  },
+  "isAuthorParticipating": false
+ },
+ {
+  "paper": {
+   "id": "2612.11879",
+   "authors": [
+    {
+     "_id": "6b18ea72e7297d64182fa1dc",
+     "name": "Haoran Que",
+     "hidden": false
+    },
+    {
+     "_id": "6b18ea72e7297d64182fa1dd",
+     "name": "Kai-Xuan Ding",
+     "hidden": false
+    },
+    {
+     "_id": "6b18ea72e7297d64182fa1de",
+     "name": "Cheng Li",
+     "hidden": false
+    },
+    {
+     "_id": "6b18ea72e7297d64182fa1df",
+     "name": "Xiaoqiang Xia",
+     "hidden": false
+    },
+    {
+     "_id": "6b18ea72e7297d64182fa1e0",
+     "name": "Yantao Du",
+     "hidden": false
+    },
+    {
+     "_id": "6b18ea72e7297d64182fa1e1",
+     "name": "Ge Zhang",
+     "hidden": false
+    },
+    {
+     "_id": "6b18ea72e7297d64182fa1e2",
+     "name": "Ke Shen",
+     "hidden": false
+    },
+    {
+     "_id": "6b18ea72e7297d64182fa1e3",
+     "name": "Shen Yan",
+     "hidden": false
+    },
+    {
+     "_id": "6b18ea72e7297d64182fa1e4",
+     "name": "Wei Ye",
+     "hidden": false
+    },
+    {
+     "_id": "6b18ea72e7297d64182fa1e5",
+     "name": "Shikun Zhang",
+     "hidden": false
+    },
+    {
+     "_id": "6b18ea72e7297d64182fa1e6",
+     "name": "Y. Chai",
+     "hidden": false
+    }
+   ],
+   "publishedAt": "2026-12-07T00:00:00.000Z",
+   "submittedOnDailyAt": "2026-12-09T00:00:00.000Z",
+   "title": "Task Vector Reuse Along Pre-Training Trajectories: Predicting and Accelerating Post-Training Evaluation",
+   "submittedOnDailyBy": {
+    "_id": "632176664204950905b64e58",
+    "avatarUrl": "https://cdn-avatars.huggingface.co/v1/production/uploads/632176664204950905b64e58/IzkGIaAWy9285Q8uBncZ6.jpeg",
+    "isPro": false,
+    "fullname": "quehry",
+    "user": "quehry",
+    "type": "user",
+    "name": "quehry"
+   },
+   "summary": "Evaluating the post-training potential of checkpoints along a pre-training trajectory can require a separate supervised fine-tuning (SFT) run for every checkpoint, followed by downstream evaluation. We call this procedure SFT-then-Eval, and it can be costly when many checkpoints are considered. We study task vector reuse as a lower cost alternative, transferring the task vector from an anchor checkpoint to other checkpoints along the same pre-training trajectory. Across four trajectories of different pre-training settings, we find that task vector transfer can equip pre-training checkpoints with post-training capabilities. However, the score gap from SFT-then-Eval tends to grow as the target moves farther from the anchor, while checkpoint ranking consistency generally improves with later anchors. Our analysis of model weight patterns finds that the task vector is nearly orthogonal to the pre-training weight change, its norm varies little across checkpoints, and task vectors from later checkpoints cluster more closely in parameter space. Under the assumption that parameter space proximity reflects benchmark performance similarity, these patterns are consistent with the observed results. We further explore two strategies with distinct objectives. PCA-guided task vector correction improves prediction accuracy when reusing task vectors and yields results closest to SFT-then-Eval among five correction baselines. Continued SFT from a target checkpoint initialized with a transferred task vector reduces training compute, approaching SFT-then-Eval results with only 22\\% of the full SFT compute on average. It also improves checkpoint ranking consistency from 0.39 to 0.43 compared with direct task vector transfer.",
+   "upvotes": 8,
+   "discussionId": "6b18ea72e7297d64182fa1e7",
+   "ai_summary": "Task vector reuse transfers post-training capabilities across pre-training checkpoints at lower cost than separate supervised fine-tuning, and PCA-guided correction or continued SFT can improve accuracy and ranking consistency.",
+   "ai_keywords": [
+    "supervised fine-tuning (SFT)",
+    "SFT-then-Eval",
+    "task vector reuse",
+    "task vector transfer",
+    "pre-training trajectory",
+    "pre-training checkpoints",
+    "post-training capabilities",
+    "anchor checkpoint",
+    "target checkpoint",
+    "checkpoint ranking consistency",
+    "model weight patterns",
+    "pre-training weight change",
+    "parameter space",
+    "PCA-guided task vector correction",
+    "correction baselines",
+    "continued SFT",
+    "training compute",
+    "direct task vector transfer"
+   ],
+   "ai_summary_model": "deepseek-ai/DeepSeek-V4.1-Flash",
+   "organization": {
+    "_id": "67d1140985ea0644e2f14b99",
+    "name": "ByteDance-Seed",
+    "fullname": "ByteDance Seed",
+    "avatar": "https://cdn-avatars.huggingface.co/v1/production/uploads/6535c9e88bde2fae19b6fb25/flkDUqd_YEuFsjeNET3r-.png"
+   }
+  },
+  "publishedAt": "2026-12-06T19:00:00.000Z",
+  "title": "Task Vector Reuse Along Pre-Training Trajectories: Predicting and Accelerating Post-Training Evaluation",
+  "summary": "Evaluating the post-training potential of checkpoints along a pre-training trajectory can require a separate supervised fine-tuning (SFT) run for every checkpoint, followed by downstream evaluation. We call this procedure SFT-then-Eval, and it can be costly when many checkpoints are considered. We study task vector reuse as a lower cost alternative, transferring the task vector from an anchor checkpoint to other checkpoints along the same pre-training trajectory. Across four trajectories of different pre-training settings, we find that task vector transfer can equip pre-training checkpoints with post-training capabilities. However, the score gap from SFT-then-Eval tends to grow as the target moves farther from the anchor, while checkpoint ranking consistency generally improves with later anchors. Our analysis of model weight patterns finds that the task vector is nearly orthogonal to the pre-training weight change, its norm varies little across checkpoints, and task vectors from later checkpoints cluster more closely in parameter space. Under the assumption that parameter space proximity reflects benchmark performance similarity, these patterns are consistent with the observed results. We further explore two strategies with distinct objectives. PCA-guided task vector correction improves prediction accuracy when reusing task vectors and yields results closest to SFT-then-Eval among five correction baselines. Continued SFT from a target checkpoint initialized with a transferred task vector reduces training compute, approaching SFT-then-Eval results with only 22\\% of the full SFT compute on average. It also improves checkpoint ranking consistency from 0.39 to 0.43 compared with direct task vector transfer.",
+  "thumbnail": "https://cdn-thumbnails.huggingface.co/social-thumbnails/papers/2612.11879.png",
+  "numComments": 1,
+  "submittedBy": {
+   "_id": "632176664204950905b64e58",
+   "avatarUrl": "https://cdn-avatars.huggingface.co/v1/production/uploads/632176664204950905b64e58/IzkGIaAWy9285Q8uBncZ6.jpeg",
+   "fullname": "quehry",
+   "name": "quehry",
+   "type": "user",
+   "isPro": false,
+   "isHf": false,
+   "isHfAdmin": false,
+   "isMod": false,
+   "followerCount": 3,
+   "isUserFollowing": false
+  },
+  "organization": {
+   "_id": "67d1140985ea0644e2f14b99",
+   "name": "ByteDance-Seed",
+   "fullname": "ByteDance Seed",
+   "avatar": "https://cdn-avatars.huggingface.co/v1/production/uploads/6535c9e88bde2fae19b6fb25/flkDUqd_YEuFsjeNET3r-.png"
+  },
+  "isAuthorParticipating": false
+ }
+]
