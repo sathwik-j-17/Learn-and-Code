@@ -13,30 +13,33 @@ _META_DESC = re.compile(
     r"<meta[^>]+(?:name|property)=[\"'](?:og:)?description[\"'][^>]*content=[\"']([^\"']+)",
     re.IGNORECASE,
 )
-_BLOCKS = (
-    re.compile(r"<article\b.*?</article>", re.IGNORECASE | re.DOTALL),
-    re.compile(r"<main\b.*?</main>", re.IGNORECASE | re.DOTALL),
-    re.compile(r"<body\b.*?</body>", re.IGNORECASE | re.DOTALL),
+_PARAGRAPH = re.compile(r"<(p|li|h2|h3|pre|blockquote)\b[^>]*>(.*?)</\1>", re.I | re.S)
+_DROP_BLOCKS = re.compile(
+    r"<(script|style|noscript|svg|nav|header|footer|aside|form)\b.*?</\1>", re.I | re.S
 )
 
 
 def extract_article_text(html_text: str) -> str:
     """Best-effort main-text extraction (no external deps).
 
-    Prefers <article>, then <main>, then <body>; keeps sentence-like lines so menus
-    and button labels drop out. Falls back to the meta description.
+    Collects paragraph-like elements (<p>, <li>, <h2>, <h3>, <pre>, <blockquote>)
+    outside nav/header/footer/aside, keeping sentence-length lines so menus and
+    button labels drop out. Falls back to the meta/og description.
     """
-    block = html_text
-    for pattern in _BLOCKS:
-        match = pattern.search(html_text)
-        if match:
-            block = match.group(0)
-            break
-    lines = [line for line in strip_html(block).split("\n") if len(line) >= 40]
-    text = "\n".join(lines).strip()
-    if not text:
+    cleaned = _DROP_BLOCKS.sub(" ", html_text)
+    parts: list[str] = []
+    for tag, inner in _PARAGRAPH.findall(cleaned):
+        text = normalize_ws(strip_html(inner))
+        if tag.lower() in {"h2", "h3"} and 3 <= len(text) <= 120:
+            parts.append(f"\n{text}")
+        elif len(text) >= 40:
+            parts.append(text)
+    text = "\n".join(parts).strip()
+    if len(text) < 200:
         meta = _META_DESC.search(html_text)
-        text = normalize_ws(meta.group(1)) if meta else ""
+        if meta:
+            description = normalize_ws(meta.group(1))
+            text = f"{description}\n{text}".strip() if text else description
     return text[:MAX_ARTICLE_CHARS]
 
 

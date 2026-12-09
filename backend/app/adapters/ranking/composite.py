@@ -44,12 +44,23 @@ AI_NATIVE_SOURCES = frozenset(
 
 # Popularity metric → value that counts as "very popular" (score 1.0, log scale).
 ENGAGEMENT_REFERENCE: dict[str, float] = {
-    "points": 300.0,  # HN
-    "comments": 200.0,  # HN / HF papers
-    "upvotes": 50.0,  # HF daily papers
-    "trending_score": 500.0,  # HF hub
-    "likes": 1000.0,  # HF hub
-    "stars": 1000.0,  # GitHub
+    "points": 500.0,  # HN
+    "comments": 300.0,  # HN / HF papers
+    "upvotes": 100.0,  # HF daily papers
+    "trending_score": 2000.0,  # HF hub
+    "likes": 5000.0,  # HF hub (cumulative, so only a fallback)
+    "stars": 5000.0,  # GitHub
+}
+
+# Which metrics count for a source. Hub repos rank on trendingScore (what is hot
+# now), not on all-time likes/downloads.
+PRIMARY_METRICS: dict[str, tuple[str, ...]] = {
+    SourceType.HF_MODELS.value: ("trending_score",),
+    SourceType.HF_DATASETS.value: ("trending_score",),
+    SourceType.HF_SPACES.value: ("trending_score",),
+    SourceType.HACKER_NEWS.value: ("points", "comments"),
+    SourceType.GITHUB_SEARCH.value: ("stars",),
+    SourceType.HF_DAILY_PAPERS.value: ("upvotes", "comments"),
 }
 
 HALF_LIFE_HOURS = 24.0
@@ -70,7 +81,7 @@ class CompositeRanker:
         parts = {
             "freshness": self._freshness(when),
             "tier": SOURCE_TIER_WEIGHTS.get(source, 0.5),
-            "engagement": self.engagement(item.metrics),
+            "engagement": self.engagement(item.metrics, PRIMARY_METRICS.get(source)),
             "relevance": self.relevance(item),
         }
         total = sum(WEIGHTS[k] * v for k, v in parts.items())
@@ -81,9 +92,10 @@ class CompositeRanker:
         return sorted(scored, key=lambda pair: pair[1], reverse=True)
 
     @staticmethod
-    def engagement(metrics: dict[str, float]) -> float:
+    def engagement(metrics: dict[str, float], keys: tuple[str, ...] | None = None) -> float:
         best = 0.0
-        for key, reference in ENGAGEMENT_REFERENCE.items():
+        for key in keys or tuple(ENGAGEMENT_REFERENCE):
+            reference = ENGAGEMENT_REFERENCE[key]
             value = float(metrics.get(key, 0.0) or 0.0)
             if value <= 0:
                 continue

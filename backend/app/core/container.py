@@ -1,3 +1,5 @@
+import asyncio
+import logging
 from dataclasses import dataclass, field
 
 from app.adapters.collectors import HttpxFetcher, build_collectors
@@ -8,6 +10,7 @@ from app.adapters.persistence import MongoDiscoveryRepository, MongoRawItemRepos
 from app.adapters.ranking import CompositeRanker
 from app.adapters.ratelimit import SlidingWindowRateLimiter
 from app.application.chat import ChatWithItem
+from app.application.dto import PipelineRunResult
 from app.application.ingest import RunIngest
 from app.application.list_feed import GetDiscovery, GetItem, ListFeed
 from app.application.locks import KeyedLocks
@@ -21,6 +24,12 @@ from app.domain.ports import (
     Ranker,
     RawItemRepository,
 )
+
+logger = logging.getLogger(__name__)
+
+
+class IngestAlreadyRunningError(RuntimeError):
+    """A pipeline run (manual or scheduled) is already in progress."""
 
 
 @dataclass
@@ -36,6 +45,7 @@ class AppContainer:
     usage: UsageTracker = field(default_factory=UsageTracker)
     chat_limiter: SlidingWindowRateLimiter | None = None
     summary_limiter: SlidingWindowRateLimiter | None = None
+    ingest_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def __post_init__(self) -> None:
         if self.chat_limiter is None:
@@ -53,8 +63,20 @@ class AppContainer:
     def run_ingest(self) -> RunIngest:
         return RunIngest(collectors=self.collectors, raw_items=self.raw_items)
 
+    async def run_ingest_exclusive(self, trigger: str) -> PipelineRunResult:
+        """Run ingest unless another run is in progress (scheduler and manual share this)."""
+        if self.ingest_lock.locked():
+            raise IngestAlreadyRunningError("An ingest run is already in progress")
+        async with self.ingest_lock:
+            logger.info("ingest_start trigger=%s", trigger)
+            return await self.run_ingest().execute()
+
     def list_feed(self) -> ListFeed:
-        return ListFeed(raw_items=self.raw_items, ranker=self.ranker)
+        return ListFeed(
+            raw_items=self.raw_items,
+            ranker=self.ranker,
+            max_per_source=self.settings.feed_max_per_source,
+        )
 
     def get_item(self) -> GetItem:
         return GetItem(
@@ -98,7 +120,8 @@ def build_container(settings: Settings | None = None) -> AppContainer:
         settings=cfg,
         collectors=build_collectors(cfg, http),
         fetcher=HttpArticleFetcher(
-            HttpxFetcher(timeout_seconds=cfg.http_timeout_seconds, max_bytes=3_000_000)
+            HttpxFetcher(timeout_seconds=cfg.http_timeout_seconds, max_bytes=3_000_000),
+            check_public=cfg.article_fetch_block_private,
         ),
         raw_items=MongoRawItemRepository(),
         discoveries=MongoDiscoveryRepository(),

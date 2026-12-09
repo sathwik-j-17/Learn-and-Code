@@ -59,3 +59,34 @@ def test_missing_publish_date_uses_collected_at():
     score = ranker.score(item)
     assert 0.0 <= score <= 1.0
     assert score > 0.8
+
+
+def test_hub_ranks_on_trending_not_all_time_likes():
+    ranker = CompositeRanker()
+    hot = _raw(
+        source_type=SourceType.HF_MODELS,
+        hours_ago=None,
+        title="hot",
+        metrics={"trending_score": 900, "likes": 100},
+    )
+    old_famous = _raw(
+        source_type=SourceType.HF_MODELS,
+        hours_ago=None,
+        title="famous",
+        metrics={"trending_score": 50, "likes": 90_000},
+    )
+    assert ranker.score(hot) > ranker.score(old_famous)
+
+
+def test_diversify_caps_per_source_and_backfills():
+    from app.application.list_feed import diversify
+
+    papers = [
+        (_raw(source_type=SourceType.ARXIV, hours_ago=1, title=f"p{i}"), 0.9) for i in range(5)
+    ]
+    hn = [(_raw(source_type=SourceType.HACKER_NEWS, hours_ago=1, title="hn llm"), 0.5)]
+    picked = diversify(papers + hn, limit=3, max_per_source=2)
+    assert [p[0].title for p in picked] == ["p0", "p1", "hn llm"]
+    backfilled = diversify(papers + hn, limit=5, max_per_source=2)
+    assert len(backfilled) == 5
+    assert backfilled[0][1] >= backfilled[-1][1]

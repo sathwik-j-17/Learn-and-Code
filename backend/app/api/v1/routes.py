@@ -1,4 +1,6 @@
-from fastapi import APIRouter, HTTPException, Query, Request
+import hmac
+
+from fastapi import APIRouter, Header, HTTPException, Query, Request
 
 from app.adapters.ratelimit import SlidingWindowRateLimiter
 from app.api.v1.schemas import (
@@ -13,10 +15,12 @@ from app.api.v1.schemas import (
     PipelineRunResponse,
     SourceRunOut,
     SummarizeResponse,
+    UsageResponse,
 )
 from app.application.chat import ChatGenerationError
 from app.application.dto import ItemNotFoundError, SummaryGenerationError
-from app.core.container import AppContainer
+from app.core.container import AppContainer, IngestAlreadyRunningError
+from app.core.scheduler import next_run_time
 from app.domain.entities import ChatMessage, FeedItem, RankedDiscovery
 from app.domain.enums import FeedSection
 
@@ -34,6 +38,15 @@ def _client_key(request: Request) -> str:
         if forwarded:
             return forwarded.split(",")[0].strip()
     return request.client.host if request.client else "unknown"
+
+
+def _require_pipeline_token(request: Request, token: str | None) -> None:
+    """Shared-secret check (header ``X-Pipeline-Token``) when PIPELINE_TOKEN is set."""
+    expected = _container(request).settings.pipeline_token
+    if not expected:
+        return
+    if not token or not hmac.compare_digest(token.encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="Missing or invalid X-Pipeline-Token")
 
 
 def _enforce_limit(limiter: SlidingWindowRateLimiter | None, request: Request, what: str) -> None:
@@ -112,6 +125,9 @@ async def health(request: Request) -> HealthResponse:
         llm_chain=getattr(llm, "chain", [f"{name}:{model}"]),
         collector_mode=settings.collector_mode,
         sources=[c.name for c in container.collectors],
+        scheduler_enabled=settings.scheduler_enabled,
+        next_ingest_at=next_run_time(getattr(request.app.state, "scheduler", None)),
+        pipeline_protected=bool(settings.pipeline_token),
     )
 
 
@@ -208,9 +224,16 @@ async def get_discovery(discovery_id: str, request: Request) -> DiscoveryOut:
 
 
 @router.post("/api/v1/pipeline/run", response_model=PipelineRunResponse)
-async def run_pipeline(request: Request) -> PipelineRunResponse:
-    """Collect → dedupe → store raw items. No LLM spend."""
-    result = await _container(request).run_ingest().execute()
+async def run_pipeline(
+    request: Request,
+    x_pipeline_token: str | None = Header(default=None),
+) -> PipelineRunResponse:
+    """Collect → dedupe → store raw items. No LLM spend. Protected by PIPELINE_TOKEN."""
+    _require_pipeline_token(request, x_pipeline_token)
+    try:
+        result = await _container(request).run_ingest_exclusive(trigger="api")
+    except IngestAlreadyRunningError as exc:
+        raise HTTPException(status_code=409, detail="An ingest run is already in progress") from exc
     return PipelineRunResponse(
         ok=result.ok,
         total_created=result.total_created,
@@ -228,3 +251,13 @@ async def run_pipeline(request: Request) -> PipelineRunResponse:
             for s in result.sources
         ],
     )
+
+
+@router.get("/api/v1/ops/usage", response_model=UsageResponse)
+async def llm_usage(
+    request: Request,
+    x_pipeline_token: str | None = Header(default=None),
+) -> UsageResponse:
+    """LLM calls, tokens and estimated cost since the process started."""
+    _require_pipeline_token(request, x_pipeline_token)
+    return UsageResponse(**_container(request).usage.snapshot())

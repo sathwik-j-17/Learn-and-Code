@@ -29,12 +29,42 @@ def is_cache_valid(
     )
 
 
+def diversify(
+    ranked: Sequence[tuple[RawItemRecord, float]], limit: int, max_per_source: int
+) -> list[tuple[RawItemRecord, float]]:
+    """Keep rank order but cap items per source so one busy source can't fill the feed.
+
+    If the cap leaves the feed short, the best remaining items backfill it.
+    """
+    if max_per_source <= 0:
+        return list(ranked[:limit])
+    picked: list[tuple[RawItemRecord, float]] = []
+    overflow: list[tuple[RawItemRecord, float]] = []
+    per_source: dict[str, int] = {}
+    for pair in ranked:
+        key = pair[0].source_type.value
+        if per_source.get(key, 0) < max_per_source:
+            picked.append(pair)
+            per_source[key] = per_source.get(key, 0) + 1
+        else:
+            overflow.append(pair)
+        if len(picked) >= limit:
+            break
+    if len(picked) < limit:
+        picked.extend(overflow[: limit - len(picked)])
+        picked.sort(key=lambda p: p[1], reverse=True)
+    return picked
+
+
 class ListFeed:
     """Ranked raw items. Never calls an LLM."""
 
-    def __init__(self, raw_items: RawItemRepository, ranker: Ranker) -> None:
+    def __init__(
+        self, raw_items: RawItemRepository, ranker: Ranker, max_per_source: int = 0
+    ) -> None:
         self._raw_items = raw_items
         self._ranker = ranker
+        self._max_per_source = max_per_source
 
     async def execute(
         self,
@@ -47,8 +77,8 @@ class ListFeed:
             items = [i for i in items if section_for(i.source_type).value == section]
         if source_type:
             items = [i for i in items if i.source_type.value == source_type]
-        ranked = self._ranker.rank(items)
-        return [to_feed_item(raw, score) for raw, score in ranked[:limit]]
+        ranked = diversify(self._ranker.rank(items), limit, self._max_per_source)
+        return [to_feed_item(raw, score) for raw, score in ranked]
 
 
 class GetItem:

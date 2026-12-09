@@ -110,3 +110,25 @@ class HealthResponse(BaseModel):
     llm_chain: list[str] = Field(default_factory=list)
     collector_mode: str = ""
     sources: list[str] = Field(default_factory=list)
+    scheduler_enabled: bool = False
+    next_ingest_at: datetime | None = None
+    pipeline_protected: bool = False
+
+
+class UsageRow(BaseModel):
+    provider: str
+    model: str
+    operation: str
+    calls: int
+    failures: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+
+
+class UsageResponse(BaseModel):
+    """LLM usage since the API process started (resets on restart)."""
+
+    total_calls: int
+    total_cost_usd: float
+    by_model: list[UsageRow]

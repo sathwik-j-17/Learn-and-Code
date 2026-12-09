@@ -46,6 +46,14 @@ class Settings(BaseSettings):
     llm_price_input_per_m: float = 0.0
     llm_price_output_per_m: float = 0.0
 
+    # Ops: scheduled ingest + protected pipeline trigger.
+    scheduler_enabled: bool = False
+    ingest_interval_minutes: int = 60
+    scheduler_run_on_startup: bool = True
+    # Shared secret for POST /api/v1/pipeline/run and GET /api/v1/ops/usage
+    # (header X-Pipeline-Token). Empty = open, for local dev only.
+    pipeline_token: str = ""
+
     # Abuse / spend guards (per client IP, in-process).
     chat_rate_limit_per_minute: int = 5
     chat_rate_limit_per_day: int = 50
@@ -58,6 +66,8 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     feed_default_limit: int = 20
+    # Cap per source in one feed page (0 = no cap) so e.g. arXiv can't fill the list.
+    feed_max_per_source: int = 4
 
     # Collectors. COLLECTOR_MODE=stub uses offline fixtures (no network).
     collector_mode: Literal["live", "stub"] = "live"
@@ -77,6 +87,9 @@ class Settings(BaseSettings):
     # Lazy summaries: fetch the article body on first open when the stored extract
     # is shorter than this many characters (e.g. title-only RSS items).
     article_fetch_min_chars: int = 400
+    # Refuse to fetch article URLs whose host resolves to a private/loopback address.
+    # Only disable in sandboxes whose DNS returns private "fake IPs" for public hosts.
+    article_fetch_block_private: bool = True
 
 
 @lru_cache
