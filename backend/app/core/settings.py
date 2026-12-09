@@ -16,11 +16,35 @@ class Settings(BaseSettings):
     mongodb_uri: str = "mongodb://localhost:27017"
     mongodb_db: str = "ai_knowledge_radar"
 
+    # LLM (used only on demand: summary on first open, chat). See docs/adr/0002.
     use_mock_llm: bool = True
-    llm_provider: Literal["mock", "openai_compatible"] = "mock"
+    # Primary provider: mock | hf_router | groq | openai_compatible
+    llm_provider: Literal["mock", "hf_router", "groq", "openai_compatible"] = "mock"
+    # Tried when the primary fails. Providers without a key are skipped.
+    llm_fallback_provider: Literal["", "none", "hf_router", "groq", "openai_compatible"] = "groq"
+    llm_timeout_seconds: float = 60.0
+    llm_summary_max_tokens: int = 1200
+    llm_chat_max_tokens: int = 600
+
+    # Hugging Face Inference Providers router (OpenAI-compatible). Key: HF_TOKEN.
+    hf_router_base_url: str = "https://router.huggingface.co/v1"
+    hf_model: str = "google/gemma-3-4b-it"
+    hf_price_input_per_m: float = 0.05  # USD / 1M tokens, router listing Dec 2026
+    hf_price_output_per_m: float = 0.10
+
+    # Groq fallback (OpenAI-compatible).
+    groq_api_key: str = ""
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_model: str = "openai/gpt-oss-20b"
+    groq_price_input_per_m: float = 0.17  # USD / 1M tokens, Groq models page Dec 2026
+    groq_price_output_per_m: float = 0.36
+
+    # Any other OpenAI-compatible endpoint (OpenAI, OpenRouter, Ollama, ...).
     llm_api_key: str = ""
     llm_base_url: str = "https://api.groq.com/openai/v1"
     llm_model: str = "openai/gpt-oss-120b"
+    llm_price_input_per_m: float = 0.0
+    llm_price_output_per_m: float = 0.0
 
     api_host: str = "0.0.0.0"
     api_port: int = 8000

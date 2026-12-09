@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 
 from app.adapters.collectors import HttpxFetcher, build_collectors
 from app.adapters.fetch import HttpArticleFetcher
-from app.adapters.llm import build_llm_client
+from app.adapters.llm import UsageTracker, build_llm_client
 from app.adapters.llm.prompts import PROMPT_VERSION
 from app.adapters.persistence import MongoDiscoveryRepository, MongoRawItemRepository
 from app.adapters.ranking import CompositeRanker
@@ -31,6 +31,7 @@ class AppContainer:
     ranker: Ranker
     fetcher: ArticleFetcher | None = None
     locks: KeyedLocks = field(default_factory=KeyedLocks)
+    usage: UsageTracker = field(default_factory=UsageTracker)
 
     def run_ingest(self) -> RunIngest:
         return RunIngest(collectors=self.collectors, raw_items=self.raw_items)
@@ -63,6 +64,7 @@ class AppContainer:
 
 def build_container(settings: Settings | None = None) -> AppContainer:
     cfg = settings or get_settings()
+    usage = UsageTracker()
     http = HttpxFetcher(
         timeout_seconds=cfg.http_timeout_seconds,
         host_tokens={"huggingface.co": cfg.hf_token, "api.github.com": cfg.github_token},
@@ -75,6 +77,7 @@ def build_container(settings: Settings | None = None) -> AppContainer:
         ),
         raw_items=MongoRawItemRepository(),
         discoveries=MongoDiscoveryRepository(),
-        llm=build_llm_client(cfg),
+        llm=build_llm_client(cfg, usage),
+        usage=usage,
         ranker=CompositeRanker(),
     )

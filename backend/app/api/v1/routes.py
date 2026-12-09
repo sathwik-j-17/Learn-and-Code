@@ -76,11 +76,17 @@ def _discovery_out(item: RankedDiscovery) -> DiscoveryOut:
 async def health(request: Request) -> HealthResponse:
     container = _container(request)
     settings = container.settings
+    llm = container.llm
+    name = getattr(llm, "name", settings.llm_provider)
+    model = getattr(llm, "model", "")
     return HealthResponse(
         status="ok",
-        use_mock_llm=settings.use_mock_llm,
-        llm_provider=settings.llm_provider,
-        llm_model=settings.llm_model,
+        use_mock_llm=name == "mock",
+        llm_provider=name,
+        llm_model=model,
+        llm_chain=getattr(llm, "chain", [f"{name}:{model}"]),
+        collector_mode=settings.collector_mode,
+        sources=[c.name for c in container.collectors],
     )
 
 

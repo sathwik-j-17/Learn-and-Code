@@ -107,3 +107,6 @@ class HealthResponse(BaseModel):
     use_mock_llm: bool
     llm_provider: str
     llm_model: str
+    llm_chain: list[str] = Field(default_factory=list)
+    collector_mode: str = ""
+    sources: list[str] = Field(default_factory=list)
