@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.adapters.collectors.github import GitHubTrendingStubCollector  # noqa: E402
 from app.adapters.llm import UsageTracker, groq_client, hf_router_client  # noqa: E402
-from app.adapters.llm.prompts import build_chat_system_prompt  # noqa: E402
+from app.application.chat import build_chat_system_prompt  # noqa: E402
 from app.core.logging import configure_logging  # noqa: E402
 from app.core.settings import Settings  # noqa: E402
 from app.domain.entities import ChatMessage  # noqa: E402

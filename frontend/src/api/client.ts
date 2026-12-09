@@ -1,4 +1,6 @@
 import type {
+  ChatMessage,
+  ChatResponse,
   FeedResponse,
   FeedSection,
   ItemDetail,
@@ -52,6 +54,14 @@ export function fetchItem(id: string): Promise<ItemDetail> {
 export function summarizeItem(id: string): Promise<SummarizeResponse> {
   return request<SummarizeResponse>(`/api/v1/items/${encodeURIComponent(id)}/summarize`, {
     method: 'POST',
+  })
+}
+
+/** Ask a question about one post; answers are grounded in that post only. */
+export function chatWithItem(id: string, messages: ChatMessage[]): Promise<ChatResponse> {
+  return request<ChatResponse>(`/api/v1/items/${encodeURIComponent(id)}/chat`, {
+    method: 'POST',
+    body: JSON.stringify({ messages }),
   })
 }
 

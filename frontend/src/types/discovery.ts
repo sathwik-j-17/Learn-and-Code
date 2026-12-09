@@ -78,3 +78,15 @@ export interface PipelineRunResponse {
     errors: string[]
   }>
 }
+
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export interface ChatResponse {
+  item_id: string
+  reply: ChatMessage
+  model: string
+  context_chunks: number
+}

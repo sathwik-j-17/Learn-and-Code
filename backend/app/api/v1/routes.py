@@ -1,7 +1,10 @@
 from fastapi import APIRouter, HTTPException, Query, Request
 
+from app.adapters.ratelimit import SlidingWindowRateLimiter
 from app.api.v1.schemas import (
+    ChatMessageIn,
     ChatRequest,
+    ChatResponse,
     DiscoveryOut,
     FeedItemOut,
     FeedResponse,
@@ -11,9 +14,10 @@ from app.api.v1.schemas import (
     SourceRunOut,
     SummarizeResponse,
 )
+from app.application.chat import ChatGenerationError
 from app.application.dto import ItemNotFoundError, SummaryGenerationError
 from app.core.container import AppContainer
-from app.domain.entities import FeedItem, RankedDiscovery
+from app.domain.entities import ChatMessage, FeedItem, RankedDiscovery
 from app.domain.enums import FeedSection
 
 router = APIRouter()
@@ -21,6 +25,27 @@ router = APIRouter()
 
 def _container(request: Request) -> AppContainer:
     return request.app.state.container
+
+
+def _client_key(request: Request) -> str:
+    settings = _container(request).settings
+    if settings.trust_proxy_headers:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _enforce_limit(limiter: SlidingWindowRateLimiter | None, request: Request, what: str) -> None:
+    if limiter is None:
+        return
+    decision = limiter.hit(_client_key(request))
+    if not decision.allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many {what} requests. Try again in {decision.retry_after_seconds}s.",
+            headers={"Retry-After": str(decision.retry_after_seconds)},
+        )
 
 
 def _feed_item_out(item: FeedItem) -> FeedItemOut:
@@ -126,8 +151,14 @@ async def get_item(item_id: str, request: Request) -> ItemDetailOut:
 @router.post("/api/v1/items/{item_id}/summarize", response_model=SummarizeResponse)
 async def summarize_item(item_id: str, request: Request) -> SummarizeResponse:
     """Generate the plain-language summary once, cache it, return it."""
+    container = _container(request)
+    found = await container.get_item().execute(item_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Item not found")
+    if found[1] is None:  # only cache misses can spend tokens, so only they count
+        _enforce_limit(container.summary_limiter, request, "summary")
     try:
-        outcome = await _container(request).summarize_item().execute(item_id)
+        outcome = await container.summarize_item().execute(item_id)
     except ItemNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Item not found") from exc
     except SummaryGenerationError as exc:
@@ -141,9 +172,30 @@ async def summarize_item(item_id: str, request: Request) -> SummarizeResponse:
     )
 
 
-@router.post("/api/v1/items/{item_id}/chat")
-async def chat_with_item(item_id: str, body: ChatRequest, request: Request):
-    raise HTTPException(status_code=501, detail="Chat with this post is not implemented yet")
+@router.post("/api/v1/items/{item_id}/chat", response_model=ChatResponse)
+async def chat_with_item(item_id: str, body: ChatRequest, request: Request) -> ChatResponse:
+    """Chat with this post: answers grounded only in the item's own text. Rate-limited."""
+    container = _container(request)
+    if body.messages[-1].role != "user":
+        raise HTTPException(status_code=422, detail="The last message must be from the user")
+    if await container.raw_items.get(item_id) is None:
+        raise HTTPException(status_code=404, detail="Item not found")
+    _enforce_limit(container.chat_limiter, request, "chat")
+    messages = [ChatMessage(role=m.role, content=m.content) for m in body.messages]
+    try:
+        outcome = await container.chat_with_item().execute(item_id, messages)
+    except ItemNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Item not found") from exc
+    except ChatGenerationError as exc:
+        raise HTTPException(
+            status_code=502, detail="The assistant is unavailable right now. Try again shortly."
+        ) from exc
+    return ChatResponse(
+        item_id=item_id,
+        reply=ChatMessageIn(role="assistant", content=outcome.reply.content),
+        model=outcome.reply.model,
+        context_chunks=outcome.context_chunks,
+    )
 
 
 @router.get("/api/v1/discoveries/{discovery_id}", response_model=DiscoveryOut)

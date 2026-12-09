@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { summarizeItem } from '../api/client'
+import { ChatPane } from './ChatPane'
 import type { Discovery, FeedItem } from '../types/discovery'
 
 interface Props {
@@ -87,6 +88,8 @@ export function DiscoveryDetail({ item, onClose, onSummaryReady }: Props) {
       ) : null}
 
       {state.status === 'ready' ? <SummarySections summary={state.summary} /> : null}
+
+      {state.status !== 'loading' ? <ChatPane itemId={item.id} /> : null}
 
       <a className="detail__source" href={item.url} target="_blank" rel="noreferrer">
         Open original source

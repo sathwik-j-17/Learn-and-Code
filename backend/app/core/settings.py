@@ -46,6 +46,13 @@ class Settings(BaseSettings):
     llm_price_input_per_m: float = 0.0
     llm_price_output_per_m: float = 0.0
 
+    # Abuse / spend guards (per client IP, in-process).
+    chat_rate_limit_per_minute: int = 5
+    chat_rate_limit_per_day: int = 50
+    summary_rate_limit_per_minute: int = 20
+    # Use the first X-Forwarded-For address as the client key (only behind a trusted proxy).
+    trust_proxy_headers: bool = False
+
     api_host: str = "0.0.0.0"
     api_port: int = 8000
     log_level: str = "INFO"

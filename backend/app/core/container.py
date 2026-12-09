@@ -6,6 +6,8 @@ from app.adapters.llm import UsageTracker, build_llm_client
 from app.adapters.llm.prompts import PROMPT_VERSION
 from app.adapters.persistence import MongoDiscoveryRepository, MongoRawItemRepository
 from app.adapters.ranking import CompositeRanker
+from app.adapters.ratelimit import SlidingWindowRateLimiter
+from app.application.chat import ChatWithItem
 from app.application.ingest import RunIngest
 from app.application.list_feed import GetDiscovery, GetItem, ListFeed
 from app.application.locks import KeyedLocks
@@ -32,6 +34,21 @@ class AppContainer:
     fetcher: ArticleFetcher | None = None
     locks: KeyedLocks = field(default_factory=KeyedLocks)
     usage: UsageTracker = field(default_factory=UsageTracker)
+    chat_limiter: SlidingWindowRateLimiter | None = None
+    summary_limiter: SlidingWindowRateLimiter | None = None
+
+    def __post_init__(self) -> None:
+        if self.chat_limiter is None:
+            self.chat_limiter = SlidingWindowRateLimiter(
+                [
+                    (self.settings.chat_rate_limit_per_minute, 60),
+                    (self.settings.chat_rate_limit_per_day, 86_400),
+                ]
+            )
+        if self.summary_limiter is None:
+            self.summary_limiter = SlidingWindowRateLimiter(
+                [(self.settings.summary_rate_limit_per_minute, 60)]
+            )
 
     def run_ingest(self) -> RunIngest:
         return RunIngest(collectors=self.collectors, raw_items=self.raw_items)
@@ -54,6 +71,14 @@ class AppContainer:
             llm=self.llm,
             locks=self.locks,
             prompt_version=PROMPT_VERSION,
+            fetcher=self.fetcher,
+            min_extract_chars=self.settings.article_fetch_min_chars,
+        )
+
+    def chat_with_item(self) -> ChatWithItem:
+        return ChatWithItem(
+            raw_items=self.raw_items,
+            llm=self.llm,
             fetcher=self.fetcher,
             min_extract_chars=self.settings.article_fetch_min_chars,
         )
