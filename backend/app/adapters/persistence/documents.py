@@ -11,19 +11,33 @@ class RawItemDocument(Document):
     source_type: SourceType
     title: str
     url: str
+    canonical_url: str = ""
     extracted_content: str
     content_hash: str
     processing_status: ProcessingStatus = ProcessingStatus.COLLECTED
     collected_at: datetime
     published_at: datetime | None = None
     external_id: str = ""
+    metrics: dict[str, float] = Field(default_factory=dict)
+    tags: list[str] = Field(default_factory=list)
+    extra: dict[str, str] = Field(default_factory=dict)
+    full_text: str = ""
 
     class Settings:
         name = "raw_items"
-        indexes = ["content_hash", "url", "source_type"]
+        indexes = [
+            "content_hash",
+            "url",
+            "canonical_url",
+            "source_type",
+            "collected_at",
+            "published_at",
+        ]
 
 
 class DiscoveryDocument(Document):
+    """Cached on-demand explanation for one raw item."""
+
     raw_item_id: str
     title: str
     summary_30s: str
@@ -44,6 +58,11 @@ class DiscoveryDocument(Document):
     prompt_version: str
     generated_at: datetime
     published_at: datetime | None = None
+    content_hash: str = ""
+    provider: str = ""
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
 
     class Settings:
         name = "discoveries"

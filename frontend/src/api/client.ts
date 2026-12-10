@@ -1,28 +1,68 @@
-import type { Discovery, FeedResponse, PipelineRunResponse } from '../types/discovery'
+import type {
+  ChatMessage,
+  ChatResponse,
+  FeedResponse,
+  FeedSection,
+  ItemDetail,
+  PipelineRunResponse,
+  SummarizeResponse,
+} from '../types/discovery'
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
+export class ApiError extends Error {
+  status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
+    ...init,
     headers: {
       Accept: 'application/json',
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
       ...(init?.headers ?? {}),
     },
-    ...init,
   })
   if (!response.ok) {
-    const detail = await response.text()
-    throw new Error(detail || `Request failed (${response.status})`)
+    const text = await response.text()
+    let detail = text
+    try {
+      const parsed = JSON.parse(text) as { detail?: unknown }
+      if (typeof parsed.detail === 'string') detail = parsed.detail
+    } catch {
+      // not JSON; keep raw text
+    }
+    throw new ApiError(response.status, detail || `Request failed (${response.status})`)
   }
   return response.json() as Promise<T>
 }
 
-export function fetchFeed(limit = 20): Promise<FeedResponse> {
-  return request<FeedResponse>(`/api/v1/feed?limit=${limit}`)
+export function fetchFeed(section: FeedSection = 'news', limit = 20): Promise<FeedResponse> {
+  return request<FeedResponse>(`/api/v1/feed?limit=${limit}&section=${section}`)
 }
 
-export function fetchDiscovery(id: string): Promise<Discovery> {
-  return request<Discovery>(`/api/v1/discoveries/${id}`)
+export function fetchItem(id: string): Promise<ItemDetail> {
+  return request<ItemDetail>(`/api/v1/items/${encodeURIComponent(id)}`)
+}
+
+/** Generates the summary on first open; later calls return the cached one. */
+export function summarizeItem(id: string): Promise<SummarizeResponse> {
+  return request<SummarizeResponse>(`/api/v1/items/${encodeURIComponent(id)}/summarize`, {
+    method: 'POST',
+  })
+}
+
+/** Ask a question about one post; answers are grounded in that post only. */
+export function chatWithItem(id: string, messages: ChatMessage[]): Promise<ChatResponse> {
+  return request<ChatResponse>(`/api/v1/items/${encodeURIComponent(id)}/chat`, {
+    method: 'POST',
+    body: JSON.stringify({ messages }),
+  })
 }
 
 export function runPipeline(): Promise<PipelineRunResponse> {

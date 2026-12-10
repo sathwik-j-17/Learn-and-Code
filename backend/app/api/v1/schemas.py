@@ -3,7 +3,34 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 
+class FeedItemOut(BaseModel):
+    """A raw item card. No LLM output: title, source, extractive snippet, link."""
+
+    id: str
+    title: str
+    snippet: str
+    url: str
+    source_name: str
+    source_type: str
+    section: str
+    published_at: datetime | None = None
+    collected_at: datetime
+    metrics: dict[str, float] = Field(default_factory=dict)
+    tags: list[str] = Field(default_factory=list)
+    extra: dict[str, str] = Field(default_factory=dict)
+    rank_score: float
+    summary_status: str
+
+
+class FeedResponse(BaseModel):
+    items: list[FeedItemOut]
+    count: int
+    section: str | None = None
+
+
 class DiscoveryOut(BaseModel):
+    """Cached plain-language explanation of one item (generated on first open)."""
+
     id: str
     raw_item_id: str
     title: str
@@ -16,7 +43,6 @@ class DiscoveryOut(BaseModel):
     deep_dive: str
     uncertainty_notes: str
     relevance_score: float
-    rank_score: float
     source_name: str
     source_type: str
     source_url: str
@@ -25,11 +51,37 @@ class DiscoveryOut(BaseModel):
     prompt_version: str
     generated_at: datetime
     published_at: datetime | None = None
+    provider: str = ""
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
 
 
-class FeedResponse(BaseModel):
-    items: list[DiscoveryOut]
-    count: int
+class ItemDetailOut(BaseModel):
+    item: FeedItemOut
+    summary: DiscoveryOut | None = None
+
+
+class SummarizeResponse(BaseModel):
+    item_id: str
+    cached: bool
+    summary: DiscoveryOut
+
+
+class ChatMessageIn(BaseModel):
+    role: str = Field(pattern="^(user|assistant)$")
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class ChatRequest(BaseModel):
+    messages: list[ChatMessageIn] = Field(min_length=1, max_length=20)
+
+
+class ChatResponse(BaseModel):
+    item_id: str
+    reply: ChatMessageIn
+    model: str
+    context_chunks: int
 
 
 class SourceRunOut(BaseModel):
@@ -37,14 +89,15 @@ class SourceRunOut(BaseModel):
     collected: int
     created: int
     duplicates: int
-    explained: int
+    skipped: int = 0
     failed: int
+    duration_ms: int = 0
     errors: list[str] = Field(default_factory=list)
 
 
 class PipelineRunResponse(BaseModel):
     ok: bool
-    total_explained: int
+    total_created: int
     sources: list[SourceRunOut]
 
 
@@ -54,3 +107,28 @@ class HealthResponse(BaseModel):
     use_mock_llm: bool
     llm_provider: str
     llm_model: str
+    llm_chain: list[str] = Field(default_factory=list)
+    collector_mode: str = ""
+    sources: list[str] = Field(default_factory=list)
+    scheduler_enabled: bool = False
+    next_ingest_at: datetime | None = None
+    pipeline_protected: bool = False
+
+
+class UsageRow(BaseModel):
+    provider: str
+    model: str
+    operation: str
+    calls: int
+    failures: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+
+
+class UsageResponse(BaseModel):
+    """LLM usage since the API process started (resets on restart)."""
+
+    total_calls: int
+    total_cost_usd: float
+    by_model: list[UsageRow]

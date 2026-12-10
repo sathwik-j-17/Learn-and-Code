@@ -1,15 +1,28 @@
+import hmac
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Header, HTTPException, Query, Request
 
+from app.adapters.ratelimit import SlidingWindowRateLimiter
 from app.api.v1.schemas import (
+    ChatMessageIn,
+    ChatRequest,
+    ChatResponse,
     DiscoveryOut,
+    FeedItemOut,
     FeedResponse,
     HealthResponse,
+    ItemDetailOut,
     PipelineRunResponse,
     SourceRunOut,
+    SummarizeResponse,
+    UsageResponse,
 )
-from app.core.container import AppContainer
-from app.domain.entities import RankedDiscovery
+from app.application.chat import ChatGenerationError
+from app.application.dto import ItemNotFoundError, SummaryGenerationError
+from app.core.container import AppContainer, IngestAlreadyRunningError
+from app.core.scheduler import next_run_time
+from app.domain.entities import ChatMessage, FeedItem, RankedDiscovery
+from app.domain.enums import FeedSection
 
 router = APIRouter()
 
@@ -18,7 +31,57 @@ def _container(request: Request) -> AppContainer:
     return request.app.state.container
 
 
-def _to_out(item: RankedDiscovery) -> DiscoveryOut:
+def _client_key(request: Request) -> str:
+    settings = _container(request).settings
+    if settings.trust_proxy_headers:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _require_pipeline_token(request: Request, token: str | None) -> None:
+    """Shared-secret check (header ``X-Pipeline-Token``) when PIPELINE_TOKEN is set."""
+    expected = _container(request).settings.pipeline_token
+    if not expected:
+        return
+    if not token or not hmac.compare_digest(token.encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="Missing or invalid X-Pipeline-Token")
+
+
+def _enforce_limit(limiter: SlidingWindowRateLimiter | None, request: Request, what: str) -> None:
+    if limiter is None:
+        return
+    decision = limiter.hit(_client_key(request))
+    if not decision.allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many {what} requests. Try again in {decision.retry_after_seconds}s.",
+            headers={"Retry-After": str(decision.retry_after_seconds)},
+        )
+
+
+def _feed_item_out(item: FeedItem) -> FeedItemOut:
+    raw = item.raw
+    return FeedItemOut(
+        id=raw.id,
+        title=raw.title,
+        snippet=item.snippet,
+        url=raw.url,
+        source_name=raw.source_name,
+        source_type=raw.source_type.value,
+        section=item.section,
+        published_at=raw.published_at,
+        collected_at=raw.collected_at,
+        metrics=raw.metrics,
+        tags=raw.tags,
+        extra=raw.extra,
+        rank_score=item.rank_score,
+        summary_status=raw.summary_status.value,
+    )
+
+
+def _discovery_out(item: RankedDiscovery) -> DiscoveryOut:
     return DiscoveryOut(
         id=item.id,
         raw_item_id=item.raw_item_id,
@@ -32,7 +95,6 @@ def _to_out(item: RankedDiscovery) -> DiscoveryOut:
         deep_dive=item.deep_dive,
         uncertainty_notes=item.uncertainty_notes,
         relevance_score=item.relevance_score,
-        rank_score=item.rank_score,
         source_name=item.source_name,
         source_type=item.source_type,
         source_url=item.source_url,
@@ -41,6 +103,10 @@ def _to_out(item: RankedDiscovery) -> DiscoveryOut:
         prompt_version=item.prompt_version,
         generated_at=item.generated_at,
         published_at=item.published_at,
+        provider=item.provider,
+        input_tokens=item.input_tokens,
+        output_tokens=item.output_tokens,
+        cost_usd=item.cost_usd,
     )
 
 
@@ -48,47 +114,150 @@ def _to_out(item: RankedDiscovery) -> DiscoveryOut:
 async def health(request: Request) -> HealthResponse:
     container = _container(request)
     settings = container.settings
+    llm = container.llm
+    name = getattr(llm, "name", settings.llm_provider)
+    model = getattr(llm, "model", "")
     return HealthResponse(
         status="ok",
-        use_mock_llm=settings.use_mock_llm,
-        llm_provider=settings.llm_provider,
-        llm_model=settings.llm_model,
+        use_mock_llm=name == "mock",
+        llm_provider=name,
+        llm_model=model,
+        llm_chain=getattr(llm, "chain", [f"{name}:{model}"]),
+        collector_mode=settings.collector_mode,
+        sources=[c.name for c in container.collectors],
+        scheduler_enabled=settings.scheduler_enabled,
+        next_ingest_at=next_run_time(getattr(request.app.state, "scheduler", None)),
+        pipeline_protected=bool(settings.pipeline_token),
     )
+
 
 @router.get("/api/v1/feed", response_model=FeedResponse)
 async def get_feed(
     request: Request,
     limit: int = Query(default=20, ge=1, le=100),
-    category: str | None = Query(default=None),
+    section: FeedSection | None = FeedSection.NEWS,
+    source_type: str | None = Query(default=None),
 ) -> FeedResponse:
-    items = await _container(request).list_feed().execute(limit=limit, category=category)
-    return FeedResponse(items=[_to_out(i) for i in items], count=len(items))
+    """Ranked raw items (no LLM). ``section=news`` (default) or ``hub`` (HF Hub radar)."""
+    items = await _container(request).list_feed().execute(
+        limit=limit,
+        section=section.value if section else None,
+        source_type=source_type,
+    )
+    return FeedResponse(
+        items=[_feed_item_out(i) for i in items],
+        count=len(items),
+        section=section.value if section else None,
+    )
+
+
+@router.get("/api/v1/items/{item_id}", response_model=ItemDetailOut)
+async def get_item(item_id: str, request: Request) -> ItemDetailOut:
+    """Raw item plus cached summary if present. Never generates."""
+    found = await _container(request).get_item().execute(item_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Item not found")
+    item, summary = found
+    return ItemDetailOut(
+        item=_feed_item_out(item),
+        summary=_discovery_out(summary) if summary else None,
+    )
+
+
+@router.post("/api/v1/items/{item_id}/summarize", response_model=SummarizeResponse)
+async def summarize_item(item_id: str, request: Request) -> SummarizeResponse:
+    """Generate the plain-language summary once, cache it, return it."""
+    container = _container(request)
+    found = await container.get_item().execute(item_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Item not found")
+    if found[1] is None:  # only cache misses can spend tokens, so only they count
+        _enforce_limit(container.summary_limiter, request, "summary")
+    try:
+        outcome = await container.summarize_item().execute(item_id)
+    except ItemNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Item not found") from exc
+    except SummaryGenerationError as exc:
+        raise HTTPException(
+            status_code=502, detail="Summary generation failed. Try again shortly."
+        ) from exc
+    return SummarizeResponse(
+        item_id=outcome.raw.id,
+        cached=outcome.cached,
+        summary=_discovery_out(outcome.discovery),
+    )
+
+
+@router.post("/api/v1/items/{item_id}/chat", response_model=ChatResponse)
+async def chat_with_item(item_id: str, body: ChatRequest, request: Request) -> ChatResponse:
+    """Chat with this post: answers grounded only in the item's own text. Rate-limited."""
+    container = _container(request)
+    if body.messages[-1].role != "user":
+        raise HTTPException(status_code=422, detail="The last message must be from the user")
+    if await container.raw_items.get(item_id) is None:
+        raise HTTPException(status_code=404, detail="Item not found")
+    _enforce_limit(container.chat_limiter, request, "chat")
+    messages = [ChatMessage(role=m.role, content=m.content) for m in body.messages]
+    try:
+        outcome = await container.chat_with_item().execute(item_id, messages)
+    except ItemNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Item not found") from exc
+    except ChatGenerationError as exc:
+        raise HTTPException(
+            status_code=502, detail="The assistant is unavailable right now. Try again shortly."
+        ) from exc
+    return ChatResponse(
+        item_id=item_id,
+        reply=ChatMessageIn(role="assistant", content=outcome.reply.content),
+        model=outcome.reply.model,
+        context_chunks=outcome.context_chunks,
+    )
 
 
 @router.get("/api/v1/discoveries/{discovery_id}", response_model=DiscoveryOut)
 async def get_discovery(discovery_id: str, request: Request) -> DiscoveryOut:
+    """Cached explanation by its own id (kept for backwards compatibility)."""
     item = await _container(request).get_discovery().execute(discovery_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Discovery not found")
-    return _to_out(item)
+    return _discovery_out(item)
 
 
 @router.post("/api/v1/pipeline/run", response_model=PipelineRunResponse)
-async def run_pipeline(request: Request) -> PipelineRunResponse:
-    result = await _container(request).run_ingest().execute()
+async def run_pipeline(
+    request: Request,
+    x_pipeline_token: str | None = Header(default=None),
+) -> PipelineRunResponse:
+    """Collect → dedupe → store raw items. No LLM spend. Protected by PIPELINE_TOKEN."""
+    _require_pipeline_token(request, x_pipeline_token)
+    try:
+        result = await _container(request).run_ingest_exclusive(trigger="api")
+    except IngestAlreadyRunningError as exc:
+        raise HTTPException(status_code=409, detail="An ingest run is already in progress") from exc
     return PipelineRunResponse(
         ok=result.ok,
-        total_explained=result.total_explained,
+        total_created=result.total_created,
         sources=[
             SourceRunOut(
                 source_name=s.source_name,
                 collected=s.collected,
                 created=s.created,
                 duplicates=s.duplicates,
-                explained=s.explained,
+                skipped=s.skipped,
                 failed=s.failed,
+                duration_ms=s.duration_ms,
                 errors=s.errors,
             )
             for s in result.sources
         ],
     )
+
+
+@router.get("/api/v1/ops/usage", response_model=UsageResponse)
+async def llm_usage(
+    request: Request,
+    x_pipeline_token: str | None = Header(default=None),
+) -> UsageResponse:
+    """LLM calls, tokens and estimated cost since the process started."""
+    _require_pipeline_token(request, x_pipeline_token)
+    return UsageResponse(**_container(request).usage.snapshot())

@@ -1,5 +1,5 @@
 from app.adapters.persistence.documents import DiscoveryDocument, RawItemDocument
-from app.domain.entities import RankedDiscovery, RawItemRecord
+from app.domain.entities import DiscoveryDraft, RankedDiscovery, RawItemRecord
 
 
 def raw_doc_to_entity(doc: RawItemDocument) -> RawItemRecord:
@@ -15,6 +15,11 @@ def raw_doc_to_entity(doc: RawItemDocument) -> RawItemRecord:
         collected_at=doc.collected_at,
         published_at=doc.published_at,
         external_id=doc.external_id,
+        canonical_url=doc.canonical_url,
+        metrics=dict(doc.metrics),
+        tags=list(doc.tags),
+        extra=dict(doc.extra),
+        full_text=doc.full_text,
     )
 
 
@@ -41,4 +46,42 @@ def discovery_doc_to_entity(doc: DiscoveryDocument) -> RankedDiscovery:
         prompt_version=doc.prompt_version,
         generated_at=doc.generated_at,
         published_at=doc.published_at,
+        content_hash=doc.content_hash,
+        provider=doc.provider,
+        input_tokens=doc.input_tokens,
+        output_tokens=doc.output_tokens,
+        cost_usd=doc.cost_usd,
     )
+
+
+def draft_fields(draft: DiscoveryDraft, source_meta: RawItemRecord) -> dict:
+    """Flat field dict shared by the Mongo and in-memory discovery repositories."""
+    expl = draft.explanation
+    usage = expl.usage
+    return {
+        "raw_item_id": draft.raw_item_id,
+        "title": expl.title,
+        "summary_30s": expl.summary_30s,
+        "problem": expl.problem,
+        "how_it_works": expl.how_it_works,
+        "why_it_matters": expl.why_it_matters,
+        "who_should_care": expl.who_should_care,
+        "category": expl.category.value,
+        "deep_dive": expl.deep_dive,
+        "uncertainty_notes": expl.uncertainty_notes,
+        "relevance_score": expl.relevance_score,
+        "rank_score": draft.rank_score,
+        "source_name": source_meta.source_name,
+        "source_type": source_meta.source_type.value,
+        "source_url": source_meta.url,
+        "source_links": list(draft.source_links),
+        "model": expl.model,
+        "prompt_version": expl.prompt_version,
+        "generated_at": draft.generated_at,
+        "published_at": source_meta.published_at,
+        "content_hash": draft.content_hash,
+        "provider": usage.provider if usage else "",
+        "input_tokens": usage.input_tokens if usage else 0,
+        "output_tokens": usage.output_tokens if usage else 0,
+        "cost_usd": usage.cost_usd if usage else 0.0,
+    }

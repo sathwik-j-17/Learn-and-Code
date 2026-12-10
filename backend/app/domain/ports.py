@@ -2,6 +2,8 @@ from collections.abc import Sequence
 from typing import Protocol
 
 from app.domain.entities import (
+    ChatMessage,
+    ChatReply,
     CollectedItem,
     DiscoveryDraft,
     ExplanationResult,
@@ -21,9 +23,19 @@ class Collector(Protocol):
 
 
 class LlmClient(Protocol):
-    """Produces grounded structured explanations from source text."""
+    """Produces grounded structured explanations and grounded chat replies."""
 
     async def explain(self, item: CollectedItem | RawItemRecord) -> ExplanationResult:
+        ...
+
+    async def chat(self, system_prompt: str, messages: Sequence[ChatMessage]) -> ChatReply:
+        ...
+
+
+class ArticleFetcher(Protocol):
+    """Fetches the readable body text of an article URL (used lazily, on open)."""
+
+    async def fetch_text(self, url: str) -> str:
         ...
 
 
@@ -40,15 +52,29 @@ class RawItemRepository(Protocol):
     async def update_status(self, item_id: str, status: ProcessingStatus) -> None:
         ...
 
+    async def update_metrics(self, item_id: str, metrics: dict[str, float]) -> None:
+        ...
+
+    async def set_full_text(self, item_id: str, full_text: str) -> None:
+        ...
+
     async def get(self, item_id: str) -> RawItemRecord | None:
+        ...
+
+    async def list_recent(self, limit: int) -> Sequence[RawItemRecord]:
         ...
 
 
 class DiscoveryRepository(Protocol):
+    """Cache of generated explanations, one per raw item."""
+
     async def save(self, draft: DiscoveryDraft, source_meta: RawItemRecord) -> RankedDiscovery:
         ...
 
     async def get(self, discovery_id: str) -> RankedDiscovery | None:
+        ...
+
+    async def get_by_raw_item(self, raw_item_id: str) -> RankedDiscovery | None:
         ...
 
     async def list_recent(self, limit: int) -> Sequence[RankedDiscovery]:
@@ -59,8 +85,10 @@ class DiscoveryRepository(Protocol):
 
 
 class Ranker(Protocol):
-    def score(self, discovery: RankedDiscovery) -> float:
+    """Scores raw items with cheap signals (no LLM)."""
+
+    def score(self, item: RawItemRecord) -> float:
         ...
 
-    def rank(self, discoveries: Sequence[RankedDiscovery]) -> list[RankedDiscovery]:
+    def rank(self, items: Sequence[RawItemRecord]) -> list[tuple[RawItemRecord, float]]:
         ...

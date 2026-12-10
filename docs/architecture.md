@@ -2,7 +2,7 @@
 
 ## Purpose
 
-AI Knowledge Radar discovers Generative AI developments, compresses them into grounded explanations, and presents a finite ranked discovery feed with progressive depth (30s summary → explanation → deep dive → original source).
+AI Knowledge Radar discovers Generative AI developments from open sources, presents a finite ranked feed of **raw** items (title, source, extractive snippet, link), and only spends LLM tokens when a reader opens an item: a plain-language explanation is generated once and cached, and the reader can chat with that post. See [ADR 0002](./adr/0002-raw-feed-lazy-summaries.md).
 
 ## Layered design
 
@@ -11,7 +11,7 @@ Dependency rule: **outer layers depend inward**. Domain has no FastAPI/Mongo/HTT
 | Layer | Path | Responsibility |
 |---|---|---|
 | API | `backend/app/api` | HTTP transport, request/response schemas |
-| Application | `backend/app/application` | Use cases: ingest, explain, list feed |
+| Application | `backend/app/application` | Use cases: ingest, list feed, get item, summarize on open, chat |
 | Domain | `backend/app/domain` | Entities, value objects, ports (interfaces) |
 | Adapters | `backend/app/adapters` | Collectors, LLM clients, Mongo repos, ranker |
 | Core | `backend/app/core` | Settings, logging, app lifespan |
@@ -19,25 +19,22 @@ Dependency rule: **outer layers depend inward**. Domain has no FastAPI/Mongo/HTT
 ## Data flow
 
 ```text
-Scheduled / manual pipeline run
-        |
+Write path (no LLM)                         Read path
+
+APScheduler / POST /pipeline/run            GET /api/v1/feed
+  (X-Pipeline-Token)                          → rank raw items: freshness + source tier
+        |                                       + engagement + keyword AI-relevance,
+        v                                       capped per source
+  Live collectors (HF papers/blog/hub,        → raw cards (extractive snippet)
+  arXiv, HN, GitHub, lab RSS)
+        |                                   Open item → POST /items/{id}/summarize
+        v                                     → cache hit? return it
+  Normalize + dedupe (content hash,           → else fetch article body once if thin,
+  canonical URL; refresh metrics)               LLM explain (HF router → Groq → mock),
+        |                                       save Discovery (+ tokens, cost)
         v
-  Source collectors (ports → adapters)
-        |
-        v
-  Normalize + content-hash dedupe
-        |
-        v
-  LLM explanation (structured JSON)
-        |
-        v
-  Persist RawItem + Discovery
-        |
-        v
-  Rank (recency + source tier + relevance)
-        |
-        v
-  FastAPI feed  →  React discovery UI
+  Persist RawItem (status=collected)        Ask → POST /items/{id}/chat (rate-limited)
+                                              → grounded in the item text (chunked if long)
 ```
 
 ## Core entities
@@ -47,38 +44,45 @@ Scheduled / manual pipeline run
 Original collected material, kept separate from generated text so summaries can be regenerated and audited.
 
 - source name / type
-- title, URL
-- extracted content
+- title, URL, canonical URL
+- extracted content (extractive only), lazily fetched `full_text`
+- `metrics` (points, upvotes, trending_score, stars, likes, downloads, comments), `tags`, `extra` links
 - publication + collection timestamps
 - content hash
-- processing status
+- processing status (`collected`; `explained` / `failed` describe the on-open summary)
 
-### Discovery
+### Discovery (summary cache)
 
-Generated explanation linked to a raw item.
+Generated explanation linked to a raw item, created the first time someone opens it.
 
 - 30-second summary, problem, how it works, why it matters, who should care
-- category, deep dive
-- relevance score, composite rank score
-- model + prompt version
+- category, deep dive, uncertainty notes
+- model + prompt version + source `content_hash` (the cache key)
+- provider, input/output tokens, estimated cost
 
 ## Ports (interfaces)
 
 - `Collector` — fetch candidate items from one source
-- `LlmClient` — produce structured explanations from source text
+- `LlmClient` — structured explanations and grounded chat replies
+- `ArticleFetcher` — readable article text, fetched lazily
 - `RawItemRepository` / `DiscoveryRepository` — persistence
-- `Ranker` — score discoveries for the feed
+- `Ranker` — score raw items for the feed (no LLM)
 
 ## LLM adapters
 
 | Adapter | Env | Notes |
 |---|---|---|
-| `MockLlmClient` | `USE_MOCK_LLM=true` / `LLM_PROVIDER=mock` | Deterministic fixture explanations |
-| `OpenAICompatibleLlmClient` | `LLM_PROVIDER=openai_compatible` | Groq / OpenAI / OpenRouter-compatible `/chat/completions` |
+| `MockLlmClient` | `USE_MOCK_LLM=true` / `LLM_PROVIDER=mock`, or no key set | Deterministic explanations and chat |
+| `OpenAICompatibleLlmClient` (`hf_router`) | `LLM_PROVIDER=hf_router`, `HF_TOKEN` | HF Inference Providers router, `google/gemma-3-4b-it` |
+| `OpenAICompatibleLlmClient` (`groq`) | `LLM_FALLBACK_PROVIDER=groq`, `GROQ_API_KEY` | Fallback, `openai/gpt-oss-20b` |
+| `OpenAICompatibleLlmClient` (`openai_compatible`) | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Any other compatible endpoint |
+| `FallbackLlmClient` | primary + fallback both keyed | Tries providers in order |
+
+Every call logs provider, model, tokens, latency and estimated USD cost (`llm_call ...`), and totals are available at `GET /api/v1/ops/usage`.
 
 ## Frontend
 
-Vite + React + TypeScript. Talks only to the public REST API (`/api/v1/*`). Cards show scannable summaries; detail view exposes progressive depth.
+Vite + React + TypeScript. Talks only to the public REST API (`/api/v1/*`). Cards show raw items ("Today in AI" and "Hub radar" tabs); opening one generates the cached explanation with a loading state, then shows progressive depth and a "Chat with this post" pane.
 
 ## Related docs
 
@@ -92,3 +96,4 @@ Vite + React + TypeScript. Talks only to the public REST API (`/api/v1/*`). Card
 - [Research findings](../research/v1_research_findings.md)
 - [NFRs](./nfrs.md)
 - [ADR 0001 — stack choices](./adr/0001-stack-choices.md)
+- [ADR 0002 — raw feed, lazy summaries, live sources](./adr/0002-raw-feed-lazy-summaries.md)

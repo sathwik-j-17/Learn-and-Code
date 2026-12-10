@@ -16,18 +16,80 @@ class Settings(BaseSettings):
     mongodb_uri: str = "mongodb://localhost:27017"
     mongodb_db: str = "ai_knowledge_radar"
 
+    # LLM (used only on demand: summary on first open, chat). See docs/adr/0002.
     use_mock_llm: bool = True
-    llm_provider: Literal["mock", "openai_compatible"] = "mock"
+    # Primary provider: mock | hf_router | groq | openai_compatible
+    llm_provider: Literal["mock", "hf_router", "groq", "openai_compatible"] = "mock"
+    # Tried when the primary fails. Providers without a key are skipped.
+    llm_fallback_provider: Literal["", "none", "hf_router", "groq", "openai_compatible"] = "groq"
+    llm_timeout_seconds: float = 60.0
+    llm_summary_max_tokens: int = 1200
+    llm_chat_max_tokens: int = 600
+
+    # Hugging Face Inference Providers router (OpenAI-compatible). Key: HF_TOKEN.
+    hf_router_base_url: str = "https://router.huggingface.co/v1"
+    hf_model: str = "google/gemma-3-4b-it"
+    hf_price_input_per_m: float = 0.05  # USD / 1M tokens, router listing Dec 2026
+    hf_price_output_per_m: float = 0.10
+
+    # Groq fallback (OpenAI-compatible).
+    groq_api_key: str = ""
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_model: str = "openai/gpt-oss-20b"
+    groq_price_input_per_m: float = 0.17  # USD / 1M tokens, Groq models page Dec 2026
+    groq_price_output_per_m: float = 0.36
+
+    # Any other OpenAI-compatible endpoint (OpenAI, OpenRouter, Ollama, ...).
     llm_api_key: str = ""
     llm_base_url: str = "https://api.groq.com/openai/v1"
     llm_model: str = "openai/gpt-oss-120b"
+    llm_price_input_per_m: float = 0.0
+    llm_price_output_per_m: float = 0.0
+
+    # Ops: scheduled ingest + protected pipeline trigger.
+    scheduler_enabled: bool = False
+    ingest_interval_minutes: int = 60
+    scheduler_run_on_startup: bool = True
+    # Shared secret for POST /api/v1/pipeline/run and GET /api/v1/ops/usage
+    # (header X-Pipeline-Token). Empty = open, for local dev only.
+    pipeline_token: str = ""
+
+    # Abuse / spend guards (per client IP, in-process).
+    chat_rate_limit_per_minute: int = 5
+    chat_rate_limit_per_day: int = 50
+    summary_rate_limit_per_minute: int = 20
+    # Use the first X-Forwarded-For address as the client key (only behind a trusted proxy).
+    trust_proxy_headers: bool = False
 
     api_host: str = "0.0.0.0"
     api_port: int = 8000
     log_level: str = "INFO"
 
     feed_default_limit: int = 20
-    prompt_version: str = "v1"
+    # Cap per source in one feed page (0 = no cap) so e.g. arXiv can't fill the list.
+    feed_max_per_source: int = 4
+
+    # Collectors. COLLECTOR_MODE=stub uses offline fixtures (no network).
+    collector_mode: Literal["live", "stub"] = "live"
+    enabled_sources: str = ""  # comma-separated subset of LIVE_SOURCES; empty = all
+    source_item_limit: int = 15
+    http_timeout_seconds: float = 15.0
+    hf_token: str = ""  # optional: higher Hub API limits; also used for the HF router
+    github_token: str = ""  # optional: GitHub search goes from 10 to 30 requests/min
+    hn_queries: str = "LLM,OpenAI,Anthropic,AI agents,machine learning"
+    hn_min_points: int = 20
+    hn_lookback_hours: int = 48
+    arxiv_categories: str = "cs.AI,cs.LG,cs.CL"
+    github_search_topics: str = "llm,ai-agents,generative-ai"
+    github_lookback_days: int = 7
+    github_min_stars: int = 20
+
+    # Lazy summaries: fetch the article body on first open when the stored extract
+    # is shorter than this many characters (e.g. title-only RSS items).
+    article_fetch_min_chars: int = 400
+    # Refuse to fetch article URLs whose host resolves to a private/loopback address.
+    # Only disable in sandboxes whose DNS returns private "fake IPs" for public hosts.
+    article_fetch_block_private: bool = True
 
 
 @lru_cache

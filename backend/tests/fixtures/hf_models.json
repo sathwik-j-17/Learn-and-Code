@@ -1,0 +1,48 @@
+[
+ {
+  "_id": "6b10d7dae96eddf4ca6ce4ed",
+  "id": "Qwen/Qwen4-35B-A3B",
+  "likes": 7354,
+  "trendingScore": 6130,
+  "private": false,
+  "downloads": 185717,
+  "tags": [
+   "transformers",
+   "safetensors",
+   "qwen4_moe",
+   "image-text-to-text",
+   "license:apache-2.0",
+   "eval-results",
+   "endpoints_compatible",
+   "region:us"
+  ],
+  "pipeline_tag": "image-text-to-text",
+  "library_name": "transformers",
+  "createdAt": "2026-12-03T02:45:46.000Z",
+  "modelId": "Qwen/Qwen4-35B-A3B"
+ },
+ {
+  "_id": "6b10ebf3aeef5d8f199c2c47",
+  "id": "unsloth/Qwen4-35B-A3B-GGUF",
+  "likes": 2893,
+  "trendingScore": 2412,
+  "private": false,
+  "downloads": 19657794,
+  "tags": [
+   "gguf",
+   "unsloth",
+   "qwen",
+   "qwen4_moe",
+   "image-text-to-text",
+   "base_model:Qwen/Qwen4-35B-A3B",
+   "base_model:quantized:Qwen/Qwen4-35B-A3B",
+   "license:apache-2.0",
+   "endpoints_compatible",
+   "region:us",
+   "conversational"
+  ],
+  "pipeline_tag": "image-text-to-text",
+  "createdAt": "2026-12-03T04:11:31.000Z",
+  "modelId": "unsloth/Qwen4-35B-A3B-GGUF"
+ }
+]

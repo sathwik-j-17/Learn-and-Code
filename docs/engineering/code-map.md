@@ -13,7 +13,7 @@ Ai_newsletter/
   backend/
     app/
       domain/              entities, enums, ports, hashing
-      application/         use cases (ingest, list feed)
+      application/         use cases (ingest, list feed, summarize, chat)
       adapters/            collectors, llm, persistence, ranking
       api/v1/              HTTP routes + schemas
       core/                settings, logging, container, database
@@ -37,30 +37,48 @@ frontend HomePage
   → GET /api/v1/feed
   → api/v1/routes.get_feed
   → application/list_feed.ListFeed
-  → DiscoveryRepository + Ranker
+  → RawItemRepository + Ranker (no LLM)
+```
+
+### Open an item (summary on demand)
+
+```text
+frontend DiscoveryDetail
+  → POST /api/v1/items/{id}/summarize
+  → application/summarize.SummarizeItem
+  → DiscoveryRepository (cache) → application/grounding.ensure_article_text
+  → LlmClient.explain (adapters/llm: HF router → Groq → mock)
+  → DiscoveryRepository.save
+```
+
+### Chat with this post
+
+```text
+frontend ChatPane
+  → POST /api/v1/items/{id}/chat  (adapters/ratelimit)
+  → application/chat.ChatWithItem
+  → build_grounding_context → LlmClient.chat
 ```
 
 ### Run pipeline
 
 ```text
-POST /api/v1/pipeline/run
+core/scheduler (APScheduler) or POST /api/v1/pipeline/run (X-Pipeline-Token)
+  → AppContainer.run_ingest_exclusive
   → application/ingest.RunIngest
-  → Collector(s) → RawItemRepository
-  → LlmClient.explain
-  → DiscoveryRepository.save
-  → Ranker.score
+  → Collector(s) (adapters/collectors) → RawItemRepository
 ```
 
 ## Where to extend by version
 
 | Version | Prefer touching | Avoid |
 |---|---|---|
-| V1 live collectors | `adapters/collectors/*`, tests with fixtures | Putting HTTP scrape code in routers |
+| V1 live collectors | `adapters/collectors/*` (+ `LIVE_SOURCES` in `__init__.py`), fixtures in `tests/fixtures/` | Putting HTTP scrape code in routers |
 | V2 auth | new `domain` user types, `application/auth`, `adapters/persistence/users`, `api/v1/auth` | Checking passwords inside React only |
 | V2 personalization | `adapters/ranking` + user state repo | Hardcoding user ids in collectors |
 | V3 PWA | `frontend/` manifest/SW, optional devices API | Duplicating ranking in the service worker |
 | V4 reel/UGC | new ports `ReelExtractor`, `ExplainSubmission`, moderation use cases | Scraping IG inside LLM client |
-| V5 chat/RAG | `application/chat`, embeddings + vector adapters | Calling vector DB from React |
+| V5 chat/RAG | extend `application/chat` (per-post chat exists), embeddings + vector adapters | Calling vector DB from React |
 | V6 trends | batch workers + `application/trends` | Computing clusters inside `GET /feed` |
 | V7 scale | `JobEnqueuer` port, workers package | Long LLM calls on API event loop |
 
@@ -87,7 +105,7 @@ POST /api/v1/pipeline/run
 | Domain/ranking | Pure unit tests |
 | Use cases | In-memory repos + mock LLM |
 | API | FastAPI + httpx ASGITransport |
-| Collectors | Fixture HTML/JSON; optional live probes marked manual |
+| Collectors | Saved real responses in `tests/fixtures/`; live probe: `scripts/smoke_collectors.py` |
 | Frontend | Vitest component tests; Playwright later for E2E |
 
 ## Configuration map
@@ -95,7 +113,10 @@ POST /api/v1/pipeline/run
 | Env | Used by |
 |---|---|
 | `MONGODB_URI`, `MONGODB_DB` | persistence |
-| `USE_MOCK_LLM`, `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | LLM factory |
+| `USE_MOCK_LLM`, `LLM_PROVIDER`, `LLM_FALLBACK_PROVIDER`, `HF_TOKEN`, `HF_MODEL`, `GROQ_API_KEY`, `GROQ_MODEL`, `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `*_PRICE_*_PER_M` | LLM factory + cost estimates |
+| `COLLECTOR_MODE`, `ENABLED_SOURCES`, `SOURCE_ITEM_LIMIT`, `HTTP_TIMEOUT_SECONDS`, `GITHUB_TOKEN`, `HN_*`, `ARXIV_CATEGORIES`, `GITHUB_*` | collectors |
+| `SCHEDULER_ENABLED`, `INGEST_INTERVAL_MINUTES`, `PIPELINE_TOKEN` | ops |
+| `CHAT_RATE_LIMIT_*`, `SUMMARY_RATE_LIMIT_PER_MINUTE`, `TRUST_PROXY_HEADERS`, `FEED_MAX_PER_SOURCE`, `ARTICLE_FETCH_*` | API guards / feed |
 | `VITE_API_URL` | frontend client |
 | Future: `JWT_SECRET`, `VAPID_*`, `REDIS_URL`, `META_*` | V2+ |
 

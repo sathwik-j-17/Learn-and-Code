@@ -13,7 +13,7 @@ async def test_health(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_pipeline_and_feed(client: AsyncClient):
+async def test_pipeline_stores_raw_feed_without_llm(client: AsyncClient, container):
     empty = await client.get("/api/v1/feed")
     assert empty.status_code == 200
     assert empty.json()["count"] == 0
@@ -21,25 +21,67 @@ async def test_pipeline_and_feed(client: AsyncClient):
     run = await client.post("/api/v1/pipeline/run")
     assert run.status_code == 200
     payload = run.json()
-    assert payload["total_explained"] == 4
+    assert payload["total_created"] == 4
     assert payload["ok"] is True
+    assert container.llm.explain_calls == 0  # no LLM at ingest
 
     feed = await client.get("/api/v1/feed")
     assert feed.status_code == 200
     data = feed.json()
     assert data["count"] == 4
     first = data["items"][0]
-    assert "title" in first
-    assert "summary_30s" in first
-    assert "why_it_matters" in first
+    assert first["title"]
+    assert first["snippet"]
+    assert first["url"].startswith("https://")
+    assert first["summary_status"] == "none"
+    assert "summary_30s" not in first
     assert first["rank_score"] >= data["items"][-1]["rank_score"]
 
-    detail = await client.get(f"/api/v1/discoveries/{first['id']}")
+    detail = await client.get(f"/api/v1/items/{first['id']}")
     assert detail.status_code == 200
-    assert detail.json()["id"] == first["id"]
+    assert detail.json()["item"]["id"] == first["id"]
+    assert detail.json()["summary"] is None
 
 
 @pytest.mark.asyncio
-async def test_discovery_not_found(client: AsyncClient):
-    response = await client.get("/api/v1/discoveries/missing")
-    assert response.status_code == 404
+async def test_summarize_generates_once_then_caches(client: AsyncClient, container):
+    await client.post("/api/v1/pipeline/run")
+    item_id = (await client.get("/api/v1/feed")).json()["items"][0]["id"]
+
+    first = await client.post(f"/api/v1/items/{item_id}/summarize")
+    assert first.status_code == 200
+    body = first.json()
+    assert body["cached"] is False
+    assert body["summary"]["summary_30s"]
+    assert body["summary"]["why_it_matters"]
+    assert container.llm.explain_calls == 1
+
+    second = await client.post(f"/api/v1/items/{item_id}/summarize")
+    assert second.status_code == 200
+    assert second.json()["cached"] is True
+    assert second.json()["summary"]["id"] == body["summary"]["id"]
+    assert container.llm.explain_calls == 1  # cache hit, no new LLM call
+
+    detail = (await client.get(f"/api/v1/items/{item_id}")).json()
+    assert detail["item"]["summary_status"] == "ready"
+    assert detail["summary"]["id"] == body["summary"]["id"]
+
+    by_discovery = await client.get(f"/api/v1/discoveries/{body['summary']['id']}")
+    assert by_discovery.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_feed_sections(client: AsyncClient):
+    await client.post("/api/v1/pipeline/run")
+    hub = await client.get("/api/v1/feed", params={"section": "hub"})
+    assert hub.status_code == 200
+    assert hub.json()["count"] == 0  # stubs are all "news"
+    bad = await client.get("/api/v1/feed", params={"section": "nope"})
+    assert bad.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_not_found(client: AsyncClient):
+    assert (await client.get("/api/v1/discoveries/missing")).status_code == 404
+    assert (await client.get("/api/v1/items/missing")).status_code == 404
+    assert (await client.post("/api/v1/items/missing/summarize")).status_code == 404

@@ -1,26 +1,29 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { fetchFeed, runPipeline } from '../api/client'
+import { ApiError, fetchFeed, runPipeline } from '../api/client'
 import { DiscoveryDetail } from '../components/DiscoveryDetail'
 import { Feed } from '../components/Feed'
-import type { Discovery } from '../types/discovery'
+import type { FeedItem, FeedSection } from '../types/discovery'
+
+const SECTIONS: Array<{ id: FeedSection; label: string }> = [
+  { id: 'news', label: 'Today in AI' },
+  { id: 'hub', label: 'Hub radar' },
+]
 
 export function HomePage() {
-  const [items, setItems] = useState<Discovery[]>([])
+  const [section, setSection] = useState<FeedSection>('news')
+  const [items, setItems] = useState<FeedItem[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [status, setStatus] = useState<string | null>(null)
 
-  const loadFeed = useCallback(async () => {
+  const loadFeed = useCallback(async (which: FeedSection) => {
     setLoading(true)
     setError(null)
     try {
-      const feed = await fetchFeed()
+      const feed = await fetchFeed(which)
       setItems(feed.items)
-      if (feed.items.length > 0) {
-        setSelectedId((current) => current ?? feed.items[0].id)
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load feed')
     } finally {
@@ -29,24 +32,40 @@ export function HomePage() {
   }, [])
 
   useEffect(() => {
-    void loadFeed()
-  }, [loadFeed])
+    void loadFeed(section)
+  }, [loadFeed, section])
 
   const selected = useMemo(
     () => items.find((item) => item.id === selectedId) ?? null,
     [items, selectedId],
   )
 
-  async function handleRunPipeline() {
+  const markSummaryReady = useCallback((itemId: string) => {
+    setItems((current) =>
+      current.map((item) =>
+        item.id === itemId ? { ...item, summary_status: 'ready' } : item,
+      ),
+    )
+  }, [])
+
+  async function handleRefreshSources() {
     setRunning(true)
     setError(null)
     setStatus(null)
     try {
       const result = await runPipeline()
-      setStatus(`Pipeline explained ${result.total_explained} item(s).`)
-      await loadFeed()
+      const failed = result.sources.filter((s) => s.errors.length > 0).map((s) => s.source_name)
+      setStatus(
+        `Collected ${result.total_created} new item(s)` +
+          (failed.length ? `. Unavailable right now: ${failed.join(', ')}.` : '.'),
+      )
+      await loadFeed(section)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Pipeline failed')
+      if (err instanceof ApiError && err.status === 401) {
+        setError('Refreshing sources is protected on this server; the scheduler keeps it fresh.')
+      } else {
+        setError(err instanceof Error ? err.message : 'Refresh failed')
+      }
     } finally {
       setRunning(false)
     }
@@ -58,20 +77,42 @@ export function HomePage() {
         <p className="brand">AI Knowledge Radar</p>
         <h1>Know what matters in AI today</h1>
         <p className="lede">
-          A finite discovery feed: scan a 30-second summary, open the explanation when useful,
-          then jump to the source.
+          A short, ranked list of what changed in AI. Skim the raw headlines; open one to get a
+          plain-language explanation, then ask the post questions.
         </p>
         <div className="hero__actions">
-          <button type="button" onClick={() => void handleRunPipeline()} disabled={running}>
-            {running ? 'Running pipeline…' : 'Run stub pipeline'}
+          <button type="button" onClick={() => void handleRefreshSources()} disabled={running}>
+            {running ? 'Refreshing sources…' : 'Refresh sources'}
           </button>
-          <button type="button" className="secondary" onClick={() => void loadFeed()} disabled={loading}>
-            Refresh feed
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => void loadFeed(section)}
+            disabled={loading}
+          >
+            Reload feed
           </button>
         </div>
         {status ? <p className="status">{status}</p> : null}
         {error ? <p className="error">{error}</p> : null}
       </header>
+
+      <nav className="tabs" aria-label="Feed sections">
+        {SECTIONS.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            className={`tabs__tab ${section === s.id ? 'tabs__tab--active' : ''}`}
+            aria-pressed={section === s.id}
+            onClick={() => {
+              setSection(s.id)
+              setSelectedId(null)
+            }}
+          >
+            {s.label}
+          </button>
+        ))}
+      </nav>
 
       <main className="layout">
         <section className="layout__feed">
@@ -80,7 +121,12 @@ export function HomePage() {
             <Feed items={items} selectedId={selectedId} onSelect={setSelectedId} />
           ) : null}
         </section>
-        <DiscoveryDetail discovery={selected} onClose={() => setSelectedId(null)} />
+        <DiscoveryDetail
+          key={selected?.id ?? 'none'}
+          item={selected}
+          onClose={() => setSelectedId(null)}
+          onSummaryReady={markSummaryReady}
+        />
       </main>
     </div>
   )
