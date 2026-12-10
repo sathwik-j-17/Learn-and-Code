@@ -168,3 +168,22 @@ def test_factory_builds_hf_primary_with_groq_fallback():
     single = build_llm_client(only_hf)
     assert isinstance(single, OpenAICompatibleLlmClient)
     assert single.name == "hf_router"
+
+
+def test_factory_groq_primary_with_hf_fallback_as_in_render_blueprint():
+    settings = Settings(
+        use_mock_llm=False,
+        llm_provider="groq",
+        llm_fallback_provider="hf_router",
+        groq_api_key="gsk_x",
+        hf_token="hf_x",
+    )
+    client = build_llm_client(settings)
+    assert isinstance(client, FallbackLlmClient)
+    assert client.chain == ["groq:openai/gpt-oss-20b", "hf_router:google/gemma-3-4b-it"]
+    # Groq key only: HF is skipped (no token), so Groq runs alone.
+    groq_only = Settings(use_mock_llm=False, llm_provider="groq", groq_api_key="gsk_x")
+    assert build_llm_client(groq_only).name == "groq"
+    # Blueprint default (USE_MOCK_LLM=true) stays on the mock even with a key present.
+    mock_default = Settings(llm_provider="groq", groq_api_key="k")
+    assert isinstance(build_llm_client(mock_default), MockLlmClient)
