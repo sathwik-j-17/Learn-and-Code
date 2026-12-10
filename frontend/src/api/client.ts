@@ -8,7 +8,12 @@ import type {
   SummarizeResponse,
 } from '../types/discovery'
 
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
+// Dev (`npm run dev`): the API runs separately on :8000. Production build: the API serves
+// this app, so default to same-origin relative URLs. VITE_API_URL overrides both; an
+// explicit empty string also means same-origin. Trailing slashes are dropped.
+const API_URL = (
+  import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? '' : 'http://localhost:8000')
+).replace(/\/+$/, '')
 
 export class ApiError extends Error {
   status: number
