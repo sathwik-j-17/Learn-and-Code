@@ -1,0 +1,48 @@
+# Render Blueprint: one free Docker web service (API + built frontend).
+# Dashboard: New > Blueprint > pick this repo. Values marked sync:false are asked for at
+# creation time and never stored in git. See DEPLOY.md.
+services:
+  - type: web
+    name: ai-knowledge-radar
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      # --- Database (MongoDB Atlas M0) ---
+      - key: MONGODB_URI
+        sync: false # mongodb+srv://USER:PASSWORD@cluster.xxxx.mongodb.net/?retryWrites=true&w=majority
+      - key: MONGODB_DB
+        value: ai_knowledge_radar
+
+      # --- Security ---
+      - key: PIPELINE_TOKEN # guards POST /api/v1/pipeline/run and GET /api/v1/ops/usage
+        sync: false
+      - key: TRUST_PROXY_HEADERS # Render sits behind a proxy: rate-limit per real client IP
+        value: "true"
+
+      # --- LLM (summaries on open, chat). Starts on the mock so it works with no keys. ---
+      # To go live: add GROQ_API_KEY and set USE_MOCK_LLM=false in the Render dashboard.
+      - key: USE_MOCK_LLM
+        value: "true"
+      - key: LLM_PROVIDER # Groq first: free HF accounts have no router credits
+        value: groq
+      - key: LLM_FALLBACK_PROVIDER
+        value: hf_router
+      - key: GROQ_API_KEY
+        sync: false
+      - key: HF_TOKEN # optional: HF router fallback and higher Hub API limits
+        sync: false
+
+      # --- Collection ---
+      - key: COLLECTOR_MODE
+        value: live
+      - key: SCHEDULER_ENABLED # a free service sleeps; GitHub Actions (collect.yml) triggers ingest
+        value: "false"
+      - key: GITHUB_TOKEN # optional: raises GitHub search limits (read-only, no scopes)
+        sync: false
+      - key: LOG_LEVEL
+        value: INFO
+      # CORS_ORIGINS is not needed: the app and API share one origin.
