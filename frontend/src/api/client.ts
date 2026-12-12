@@ -8,14 +8,22 @@ import type {
   SummarizeResponse,
 } from '../types/discovery'
 
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
+// Dev (`npm run dev`): the API runs separately on :8000. Production build: the API serves
+// this app, so default to same-origin relative URLs. VITE_API_URL overrides both; an
+// explicit empty string also means same-origin. Trailing slashes are dropped.
+const API_URL = (
+  import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? '' : 'http://localhost:8000')
+).replace(/\/+$/, '')
 
 export class ApiError extends Error {
   status: number
+  /** Seconds the server asked us to wait before retrying (Retry-After), if it sent one. */
+  retryAfter?: number
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, retryAfter?: number) {
     super(message)
     this.status = status
+    this.retryAfter = retryAfter
   }
 }
 
@@ -37,7 +45,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // not JSON; keep raw text
     }
-    throw new ApiError(response.status, detail || `Request failed (${response.status})`)
+    const retryHeader = Number(response.headers.get('Retry-After'))
+    throw new ApiError(
+      response.status,
+      detail || `Request failed (${response.status})`,
+      Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : undefined,
+    )
   }
   return response.json() as Promise<T>
 }

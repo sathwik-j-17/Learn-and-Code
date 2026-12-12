@@ -18,7 +18,7 @@ from app.api.v1.schemas import (
     UsageResponse,
 )
 from app.application.chat import ChatGenerationError
-from app.application.dto import ItemNotFoundError, SummaryGenerationError
+from app.application.dto import ItemNotFoundError, SummaryBusyError, SummaryGenerationError
 from app.core.container import AppContainer, IngestAlreadyRunningError
 from app.core.scheduler import next_run_time
 from app.domain.entities import ChatMessage, FeedItem, RankedDiscovery
@@ -177,6 +177,12 @@ async def summarize_item(item_id: str, request: Request) -> SummarizeResponse:
         outcome = await container.summarize_item().execute(item_id)
     except ItemNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Item not found") from exc
+    except SummaryBusyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="The AI summarizer is busy right now. Retrying shortly.",
+            headers={"Retry-After": str(exc.retry_after)},
+        ) from exc
     except SummaryGenerationError as exc:
         raise HTTPException(
             status_code=502, detail="Summary generation failed. Try again shortly."

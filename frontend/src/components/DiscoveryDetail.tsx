@@ -9,8 +9,11 @@ interface Props {
   onSummaryReady?: (itemId: string) => void
 }
 
+/** How many times a "summarizer busy" (503) answer is retried automatically. */
+const MAX_BUSY_RETRIES = 4
+
 type SummaryState =
-  | { status: 'loading' }
+  | { status: 'loading'; note?: string }
   | { status: 'ready'; summary: Discovery; cached: boolean }
   | { status: 'error'; message: string }
 
@@ -29,21 +32,45 @@ export function DiscoveryDetail({ item, onClose, onSummaryReady }: Props) {
   useEffect(() => {
     if (!itemId) return
     let cancelled = false
-    summarizeItem(itemId)
-      .then((res) => {
-        if (cancelled) return
-        setState({ status: 'ready', summary: res.summary, cached: res.cached })
-        onReadyRef.current?.(itemId)
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return
-        setState({
-          status: 'error',
-          message: err instanceof Error ? err.message : 'Could not generate a summary',
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let busyRetries = 0
+
+    const load = () => {
+      summarizeItem(itemId)
+        .then((res) => {
+          if (cancelled) return
+          setState({ status: 'ready', summary: res.summary, cached: res.cached })
+          onReadyRef.current?.(itemId)
         })
-      })
+        .catch((err: unknown) => {
+          if (cancelled) return
+          // 503 = the AI provider is rate limiting us for a moment. Wait as long as the
+          // server asked, then try again, instead of showing a dead end.
+          const busy = err as { status?: number; retryAfter?: number }
+          if (busy.status === 503 && busyRetries < MAX_BUSY_RETRIES) {
+            busyRetries += 1
+            const wait = Math.min(Math.max(busy.retryAfter ?? 8, 3), 30)
+            setState({
+              status: 'loading',
+              note: `The AI summarizer is busy. Retrying in ${wait}s…`,
+            })
+            timer = setTimeout(() => {
+              setState({ status: 'loading' })
+              load()
+            }, wait * 1000)
+            return
+          }
+          setState({
+            status: 'error',
+            message: err instanceof Error ? err.message : 'Could not generate a summary',
+          })
+        })
+    }
+
+    load()
     return () => {
       cancelled = true
+      if (timer) clearTimeout(timer)
     }
   }, [itemId, attempt])
 
@@ -70,7 +97,7 @@ export function DiscoveryDetail({ item, onClose, onSummaryReady }: Props) {
 
       {state.status === 'loading' ? (
         <p className="muted" role="status">
-          Generating a plain-language summary…
+          {state.note ?? 'Generating a plain-language summary…'}
         </p>
       ) : null}
 

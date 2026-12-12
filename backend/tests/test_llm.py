@@ -15,6 +15,7 @@ from app.adapters.llm.usage import estimate_cost
 from app.core.settings import Settings
 from app.domain.entities import ChatMessage, CollectedItem
 from app.domain.enums import Category, SourceType
+from app.domain.errors import LlmRateLimitedError
 
 ITEM = CollectedItem(
     source_name="arXiv",
@@ -49,6 +50,10 @@ def _client(handler, **kwargs) -> OpenAICompatibleLlmClient:
         transport=httpx.MockTransport(handler),
         **kwargs,
     )
+
+
+async def _no_sleep(seconds: float) -> None:
+    return None
 
 
 def _completion(content: str, prompt_tokens: int = 1000, completion_tokens: int = 400):
@@ -110,14 +115,14 @@ async def test_fallback_uses_second_provider_and_logs_failure():
     usage = UsageTracker()
     chain = FallbackLlmClient(
         [
-            _client(failing, usage=usage),
+            _client(failing, usage=usage, sleep=_no_sleep),
             _client(ok, name="groq", model="openai/gpt-oss-20b", usage=usage),
         ]
     )
     result = await chain.explain(ITEM)
     assert result.model == "openai/gpt-oss-20b"
     rows = {r["provider"]: r for r in usage.snapshot()["by_model"]}
-    assert rows["hf_router"]["failures"] == 1
+    assert rows["hf_router"]["failures"] == 3  # 503 is retried twice before falling back
     assert rows["groq"]["calls"] == 1
 
 
@@ -168,3 +173,120 @@ def test_factory_builds_hf_primary_with_groq_fallback():
     single = build_llm_client(only_hf)
     assert isinstance(single, OpenAICompatibleLlmClient)
     assert single.name == "hf_router"
+
+
+def test_factory_groq_primary_with_hf_fallback_as_in_render_blueprint():
+    settings = Settings(
+        use_mock_llm=False,
+        llm_provider="groq",
+        llm_fallback_provider="hf_router",
+        groq_api_key="gsk_x",
+        hf_token="hf_x",
+    )
+    client = build_llm_client(settings)
+    assert isinstance(client, FallbackLlmClient)
+    assert client.chain == ["groq:openai/gpt-oss-20b", "hf_router:google/gemma-3-4b-it"]
+    # Groq key only: HF is skipped (no token), so Groq runs alone.
+    groq_only = Settings(use_mock_llm=False, llm_provider="groq", groq_api_key="gsk_x")
+    assert build_llm_client(groq_only).name == "groq"
+    # Blueprint default (USE_MOCK_LLM=true) stays on the mock even with a key present.
+    mock_default = Settings(llm_provider="groq", groq_api_key="k")
+    assert isinstance(build_llm_client(mock_default), MockLlmClient)
+
+
+# --- rate limits (Groq free tier answers 429 when tokens-per-minute are used up) ---------
+
+
+def _rate_limited(retry_after: str | None = "2", message: str | None = None) -> httpx.Response:
+    headers = {"retry-after": retry_after} if retry_after else {}
+    text = message or (
+        "Rate limit reached for model openai/gpt-oss-20b on tokens per minute (TPM): "
+        "Limit 8000, Used 7000, Requested 3000. Please try again in 4.5s."
+    )
+    return httpx.Response(429, headers=headers, json={"error": {"message": text}})
+
+
+@pytest.mark.asyncio
+async def test_429_is_retried_after_the_providers_wait_then_succeeds():
+    calls = {"n": 0}
+    slept: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if calls["n"] < 3:
+            return _rate_limited("2")
+        return _completion(json.dumps(GOOD_JSON))
+
+    async def fake_sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    usage = UsageTracker()
+    result = await _client(handler, usage=usage, sleep=fake_sleep).explain(ITEM)
+    assert result.summary_30s.startswith("A 4B model")
+    assert calls["n"] == 3
+    assert [round(s) for s in slept] == [2, 2]
+    rows = usage.snapshot()["by_model"][0]
+    assert rows["failures"] == 2 and rows["calls"] == 3  # calls counts every attempt
+
+
+@pytest.mark.asyncio
+async def test_429_wait_is_read_from_the_error_text_when_no_header():
+    slept: list[float] = []
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return _rate_limited(None) if calls["n"] == 1 else _completion(json.dumps(GOOD_JSON))
+
+    async def fake_sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    await _client(handler, sleep=fake_sleep).explain(ITEM)
+    assert slept and 4.5 <= slept[0] <= 5.0
+
+
+@pytest.mark.asyncio
+async def test_429_that_keeps_failing_raises_rate_limited_with_retry_hint():
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return _rate_limited("3")
+
+    async def fake_sleep(seconds: float) -> None:
+        return None
+
+    with pytest.raises(LlmRateLimitedError) as info:
+        await _client(handler, sleep=fake_sleep, max_retries=2).explain(ITEM)
+    assert calls["n"] == 3  # first try + 2 retries
+    assert info.value.retry_after == 3.0
+    assert "tokens per minute" in str(info.value)
+
+
+@pytest.mark.asyncio
+async def test_429_with_a_long_wait_fails_fast_instead_of_hanging_the_request():
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return _rate_limited("600")  # e.g. daily quota
+
+    async def fake_sleep(seconds: float) -> None:
+        raise AssertionError("must not sleep for a long provider wait")
+
+    with pytest.raises(LlmRateLimitedError):
+        await _client(handler, sleep=fake_sleep).explain(ITEM)
+    assert calls["n"] == 1
+
+
+@pytest.mark.asyncio
+async def test_other_http_errors_are_not_retried():
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return httpx.Response(401, json={"error": {"message": "bad key"}})
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await _client(handler).explain(ITEM)
+    assert calls["n"] == 1

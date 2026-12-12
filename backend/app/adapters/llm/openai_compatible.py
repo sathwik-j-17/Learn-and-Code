@@ -1,8 +1,9 @@
+import asyncio
 import json
 import logging
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 import httpx
@@ -18,9 +19,12 @@ from app.domain.entities import (
     RawItemRecord,
 )
 from app.domain.enums import Category
+from app.domain.errors import LlmRateLimitedError
 
 logger = logging.getLogger(__name__)
 
+_TRY_AGAIN = re.compile(r"try again in\s+(?:(\d+)m)?\s*(\d+(?:\.\d+)?)\s*(ms|s)", re.IGNORECASE)
+_RETRYABLE_STATUS = {429, 503}
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
 
 
@@ -44,8 +48,11 @@ class OpenAICompatibleLlmClient:
         timeout_seconds: float = 60.0,
         summary_max_tokens: int = 1200,
         chat_max_tokens: int = 600,
+        max_retries: int = 2,
+        retry_max_wait_seconds: float = 15.0,
         usage: UsageTracker | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self.name = name
         self.model = model
@@ -56,6 +63,9 @@ class OpenAICompatibleLlmClient:
         self._timeout = timeout_seconds
         self._summary_max_tokens = summary_max_tokens
         self._chat_max_tokens = chat_max_tokens
+        self._max_retries = max_retries
+        self._retry_max_wait = retry_max_wait_seconds
+        self._sleep = sleep
         self._usage = usage or UsageTracker()
         self._transport = transport
 
@@ -72,6 +82,8 @@ class OpenAICompatibleLlmClient:
             timeout_seconds=settings.llm_timeout_seconds,
             summary_max_tokens=settings.llm_summary_max_tokens,
             chat_max_tokens=settings.llm_chat_max_tokens,
+            max_retries=settings.llm_max_retries,
+            retry_max_wait_seconds=settings.llm_retry_max_wait_seconds,
             usage=usage,
         )
 
@@ -120,22 +132,48 @@ class OpenAICompatibleLlmClient:
         }
         started = time.perf_counter()
         usage = LlmUsage(provider=self.name, model=self.model, operation=operation)
-        try:
-            async with httpx.AsyncClient(
-                timeout=self._timeout, transport=self._transport
-            ) as client:
-                response = await client.post(
-                    f"{self._base_url}/chat/completions", headers=headers, json=payload
+        attempt = 0
+        while True:
+            try:
+                async with httpx.AsyncClient(
+                    timeout=self._timeout, transport=self._transport
+                ) as client:
+                    response = await client.post(
+                        f"{self._base_url}/chat/completions", headers=headers, json=payload
+                    )
+                    response.raise_for_status()
+                    data = response.json()
+                content = data["choices"][0]["message"].get("content") or ""
+                if not content.strip():
+                    raise ValueError("LLM returned an empty message")
+                break
+            except Exception as exc:
+                usage.latency_ms = int((time.perf_counter() - started) * 1000)
+                self._usage.record(usage, ok=False, error=_safe_error(exc))
+                if not (
+                    isinstance(exc, httpx.HTTPStatusError)
+                    and exc.response.status_code in _RETRYABLE_STATUS
+                ):
+                    raise
+                retry_after = _retry_after_seconds(exc.response)
+                detail = _provider_message(exc.response)
+                logger.warning(
+                    "llm_rate_limited provider=%s model=%s status=%s attempt=%d "
+                    "retry_after=%s detail=%s",
+                    self.name,
+                    self.model,
+                    exc.response.status_code,
+                    attempt + 1,
+                    retry_after,
+                    detail,
                 )
-                response.raise_for_status()
-                data = response.json()
-            content = data["choices"][0]["message"].get("content") or ""
-            if not content.strip():
-                raise ValueError("LLM returned an empty message")
-        except Exception as exc:
-            usage.latency_ms = int((time.perf_counter() - started) * 1000)
-            self._usage.record(usage, ok=False, error=_safe_error(exc))
-            raise
+                wait = retry_after if retry_after is not None else 2.0 * (attempt + 1)
+                if attempt >= self._max_retries or wait > self._retry_max_wait:
+                    if exc.response.status_code == 429:
+                        raise LlmRateLimitedError(detail or "rate limited", retry_after) from exc
+                    raise
+                attempt += 1
+                await self._sleep(wait + 0.25)
         tokens = data.get("usage") or {}
         usage.input_tokens = int(tokens.get("prompt_tokens") or 0)
         usage.output_tokens = int(tokens.get("completion_tokens") or 0)
@@ -197,3 +235,31 @@ def _safe_error(exc: Exception) -> str:
     if isinstance(exc, httpx.HTTPStatusError):
         return f"HTTP {exc.response.status_code}"
     return f"{type(exc).__name__}: {str(exc)[:200]}"
+
+
+def _retry_after_seconds(response: httpx.Response) -> float | None:
+    """Provider hint: the Retry-After header, else "try again in 4.5s" in the error text."""
+    header = response.headers.get("retry-after")
+    if header:
+        try:
+            return max(0.0, float(header))
+        except ValueError:
+            pass
+    match = _TRY_AGAIN.search(_provider_message(response))
+    if not match:
+        return None
+    minutes, number, unit = match.groups()
+    seconds = float(number) / 1000 if unit.lower() == "ms" else float(number)
+    return seconds + 60 * int(minutes or 0)
+
+
+def _provider_message(response: httpx.Response) -> str:
+    """The provider's own error text (e.g. which rate limit was hit). Never has secrets."""
+    try:
+        body = response.json()
+    except ValueError:
+        return response.text[:200]
+    error = body.get("error") if isinstance(body, dict) else None
+    if isinstance(error, dict):
+        return str(error.get("message", ""))[:300]
+    return str(error or "")[:300]

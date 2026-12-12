@@ -1,6 +1,9 @@
 import pytest
 from httpx import AsyncClient
 
+from app.adapters.llm import MockLlmClient
+from app.domain.errors import LlmRateLimitedError
+
 
 @pytest.mark.asyncio
 async def test_health(client: AsyncClient):
@@ -85,3 +88,33 @@ async def test_not_found(client: AsyncClient):
     assert (await client.get("/api/v1/discoveries/missing")).status_code == 404
     assert (await client.get("/api/v1/items/missing")).status_code == 404
     assert (await client.post("/api/v1/items/missing/summarize")).status_code == 404
+
+
+class _RateLimitedLlm(MockLlmClient):
+    async def explain(self, item):  # noqa: ANN001, ANN201
+        raise RuntimeError("All LLM providers failed") from LlmRateLimitedError(
+            "tokens per minute", retry_after=4.0
+        )
+
+
+@pytest.mark.asyncio
+async def test_summarize_rate_limit_is_503_with_retry_after_and_item_stays_usable(
+    client: AsyncClient, container
+):
+    """Regression: a provider 429 used to surface as a dead-end 502 and mark the item failed."""
+    await client.post("/api/v1/pipeline/run")
+    item_id = (await client.get("/api/v1/feed")).json()["items"][0]["id"]
+    good_llm = container.llm
+    container.llm = _RateLimitedLlm()
+
+    busy = await client.post(f"/api/v1/items/{item_id}/summarize")
+    assert busy.status_code == 503
+    assert busy.headers["retry-after"] == "5"
+    assert "busy" in busy.json()["detail"].lower()
+    after = (await client.get(f"/api/v1/items/{item_id}")).json()["item"]
+    assert after["summary_status"] == "none"  # not marked failed: it is a transient limit
+
+    container.llm = good_llm
+    ok = await client.post(f"/api/v1/items/{item_id}/summarize")
+    assert ok.status_code == 200
+    assert ok.json()["summary"]["summary_30s"]

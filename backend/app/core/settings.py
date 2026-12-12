@@ -23,7 +23,11 @@ class Settings(BaseSettings):
     # Tried when the primary fails. Providers without a key are skipped.
     llm_fallback_provider: Literal["", "none", "hf_router", "groq", "openai_compatible"] = "groq"
     llm_timeout_seconds: float = 60.0
-    llm_summary_max_tokens: int = 1200
+    # Output cap per summary. Hosted free tiers count it against tokens-per-minute.
+    llm_summary_max_tokens: int = 1000
+    # Retries on 429/503 from a provider, honouring its Retry-After hint.
+    llm_max_retries: int = 2
+    llm_retry_max_wait_seconds: float = 15.0
     llm_chat_max_tokens: int = 600
 
     # Hugging Face Inference Providers router (OpenAI-compatible). Key: HF_TOKEN.
@@ -61,6 +65,15 @@ class Settings(BaseSettings):
     # Use the first X-Forwarded-For address as the client key (only behind a trusted proxy).
     trust_proxy_headers: bool = False
 
+    # Browser origins allowed by CORS (comma-separated). Not needed when the SPA is served
+    # by this API (same origin); set it only if the frontend is hosted elsewhere.
+    cors_origins: str = (
+        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000"
+    )
+    # Directory holding the built frontend (index.html + assets/). Empty = auto-detect
+    # <repo>/frontend/dist; if it does not exist the API runs without serving a UI.
+    frontend_dist_dir: str = ""
+
     api_host: str = "0.0.0.0"
     api_port: int = 8000
     log_level: str = "INFO"
@@ -90,6 +103,11 @@ class Settings(BaseSettings):
     # Refuse to fetch article URLs whose host resolves to a private/loopback address.
     # Only disable in sandboxes whose DNS returns private "fake IPs" for public hosts.
     article_fetch_block_private: bool = True
+
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
 
 
 @lru_cache

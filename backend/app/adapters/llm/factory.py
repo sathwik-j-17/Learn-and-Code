@@ -21,6 +21,8 @@ def hf_router_client(settings: Settings, usage: UsageTracker) -> OpenAICompatibl
         timeout_seconds=settings.llm_timeout_seconds,
         summary_max_tokens=settings.llm_summary_max_tokens,
         chat_max_tokens=settings.llm_chat_max_tokens,
+        max_retries=settings.llm_max_retries,
+        retry_max_wait_seconds=settings.llm_retry_max_wait_seconds,
         usage=usage,
     )
 
@@ -37,6 +39,8 @@ def groq_client(settings: Settings, usage: UsageTracker) -> OpenAICompatibleLlmC
         timeout_seconds=settings.llm_timeout_seconds,
         summary_max_tokens=settings.llm_summary_max_tokens,
         chat_max_tokens=settings.llm_chat_max_tokens,
+        max_retries=settings.llm_max_retries,
+        retry_max_wait_seconds=settings.llm_retry_max_wait_seconds,
         usage=usage,
     )
 

@@ -15,6 +15,12 @@ How it spends tokens:
 - **Open an item:** one LLM call, cached per item (HF router `google/gemma-3-4b-it`, Groq `openai/gpt-oss-20b` fallback; about $0.0001–0.0002 per summary).
 - **Chat:** grounded in that post's text only, rate-limited per client.
 
+## Deploy (free, no local setup for testers)
+
+One Docker image serves the API and the built UI. [DEPLOY.md](./DEPLOY.md) walks through a
+free Render web service + MongoDB Atlas M0 + an hourly GitHub Actions collection job
+(`render.yaml` is the Blueprint).
+
 ## Quick start
 
 ### Prerequisites

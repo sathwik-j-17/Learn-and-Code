@@ -10,6 +10,7 @@ from app.core.database import init_db
 from app.core.logging import configure_logging
 from app.core.scheduler import build_scheduler
 from app.core.settings import get_settings
+from app.core.static import mount_frontend, resolve_dist_dir
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,7 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
+    settings = get_settings()
     app = FastAPI(
         title="AI Knowledge Radar",
         description="Discovery feed API for Generative AI developments",
@@ -45,17 +47,15 @@ def create_app() -> FastAPI:
     )
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[
-            "http://localhost:5173",
-            "http://127.0.0.1:5173",
-            "http://localhost:3000",
-            "http://127.0.0.1:3000",
-        ],
+        allow_origins=settings.cors_origin_list,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
     app.include_router(router)
+    # Registered last so it can never shadow an API route.
+    if mount_frontend(app, resolve_dist_dir(settings.frontend_dist_dir)):
+        logger.info("Serving frontend from %s", resolve_dist_dir(settings.frontend_dist_dir))
     return app
 
 

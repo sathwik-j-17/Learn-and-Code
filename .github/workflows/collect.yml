@@ -1,0 +1,67 @@
+name: Collect sources
+
+# Triggers ingest on the deployed service (see DEPLOY.md). A free Render service sleeps
+# when idle, so the first request wakes it up (~50-60 s). The job warms it up first.
+on:
+  schedule:
+    - cron: "17 * * * *" # hourly, off the top of the hour to dodge scheduler congestion
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    name: POST /api/v1/pipeline/run
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_URL: ${{ secrets.APP_URL }}
+      PIPELINE_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
+    steps:
+      - name: Check configuration
+        id: config
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$PIPELINE_TOKEN" ]; then
+            echo "::notice::APP_URL and/or PIPELINE_TOKEN secrets are not set; skipping collection."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Wake the service (Render cold start)
+        if: steps.config.outputs.enabled == 'true'
+        run: |
+          base="${APP_URL%/}"
+          for attempt in $(seq 1 12); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$base/health" || true)
+            echo "health attempt $attempt: HTTP ${code:-000}"
+            [ "$code" = "200" ] && exit 0
+            sleep 10
+          done
+          echo "::error::Service did not become healthy in time"
+          exit 1
+
+      - name: Run pipeline
+        if: steps.config.outputs.enabled == 'true'
+        run: |
+          base="${APP_URL%/}"
+          # The token goes in a header file so it never appears in the process list or logs.
+          printf 'X-Pipeline-Token: %s\n' "$PIPELINE_TOKEN" > "$RUNNER_TEMP/headers"
+          code=$(curl -sS -X POST "$base/api/v1/pipeline/run" \
+            -H @"$RUNNER_TEMP/headers" \
+            --max-time 300 \
+            --retry 3 --retry-delay 20 --retry-connrefused \
+            -o "$RUNNER_TEMP/out.json" -w '%{http_code}')
+          rm -f "$RUNNER_TEMP/headers"
+          echo "HTTP $code"
+          cat "$RUNNER_TEMP/out.json"; echo
+          case "$code" in
+            200) ;;
+            409) echo "::notice::An ingest run was already in progress; nothing to do." ;;
+            401) echo "::error::PIPELINE_TOKEN secret does not match the service's PIPELINE_TOKEN"; exit 1 ;;
+            *)   echo "::error::Pipeline run failed with HTTP $code"; exit 1 ;;
+          esac

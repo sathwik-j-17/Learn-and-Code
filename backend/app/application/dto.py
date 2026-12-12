@@ -45,3 +45,11 @@ class ItemNotFoundError(LookupError):
 
 class SummaryGenerationError(RuntimeError):
     """Raised when every configured LLM provider failed to summarise an item."""
+
+
+class SummaryBusyError(SummaryGenerationError):
+    """The LLM provider is rate limiting us. Transient: the caller should retry shortly."""
+
+    def __init__(self, message: str, retry_after: int) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
