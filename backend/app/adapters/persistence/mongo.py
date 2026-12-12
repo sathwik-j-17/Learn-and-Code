@@ -2,13 +2,18 @@ from collections.abc import Sequence
 
 from beanie import PydanticObjectId
 
-from app.adapters.persistence.documents import DiscoveryDocument, RawItemDocument
+from app.adapters.persistence.documents import (
+    DiscoveryDocument,
+    IngestRunDocument,
+    RawItemDocument,
+)
 from app.adapters.persistence.mappers import (
     discovery_doc_to_entity,
     draft_fields,
     raw_doc_to_entity,
+    run_doc_to_entity,
 )
-from app.domain.entities import DiscoveryDraft, RankedDiscovery, RawItemRecord
+from app.domain.entities import DiscoveryDraft, IngestRunRecord, RankedDiscovery, RawItemRecord
 from app.domain.enums import ProcessingStatus
 from app.domain.hashing import canonicalize_url
 
@@ -149,3 +154,26 @@ class MongoDiscoveryRepository:
             return await DiscoveryDocument.get(object_id)
         except Exception:
             return None
+
+
+class MongoIngestRunRepository:
+    async def save(self, run: IngestRunRecord) -> None:
+        await IngestRunDocument(
+            trigger=run.trigger,
+            started_at=run.started_at,
+            finished_at=run.finished_at,
+            duration_ms=run.duration_ms,
+            ok=run.ok,
+            total_created=run.total_created,
+            forced=run.forced,
+            sources=run.sources,
+        ).insert()
+
+    async def list_recent(self, limit: int) -> Sequence[IngestRunRecord]:
+        docs = (
+            await IngestRunDocument.find_all()
+            .sort(-IngestRunDocument.started_at)
+            .limit(limit)
+            .to_list()
+        )
+        return [run_doc_to_entity(d) for d in docs]

@@ -19,3 +19,4 @@ research
 docker-compose.yml
 Dockerfile
 .dockerignore
+!backend/app/prompts/**

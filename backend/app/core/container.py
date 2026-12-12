@@ -1,12 +1,19 @@
 import asyncio
 import logging
+import time
 from dataclasses import dataclass, field
+from uuid import uuid4
 
 from app.adapters.collectors import HttpxFetcher, build_collectors
 from app.adapters.fetch import HttpArticleFetcher
 from app.adapters.llm import UsageTracker, build_llm_client
 from app.adapters.llm.prompts import PROMPT_VERSION
-from app.adapters.persistence import MongoDiscoveryRepository, MongoRawItemRepository
+from app.adapters.persistence import (
+    InMemoryIngestRunRepository,
+    MongoDiscoveryRepository,
+    MongoIngestRunRepository,
+    MongoRawItemRepository,
+)
 from app.adapters.ranking import CompositeRanker
 from app.adapters.ratelimit import SlidingWindowRateLimiter
 from app.application.chat import ChatWithItem
@@ -14,12 +21,15 @@ from app.application.dto import PipelineRunResult
 from app.application.ingest import RunIngest
 from app.application.list_feed import GetDiscovery, GetItem, ListFeed
 from app.application.locks import KeyedLocks
+from app.application.schedule import due_sources, parse_intervals
 from app.application.summarize import SummarizeItem
 from app.core.settings import Settings, get_settings
+from app.domain.entities import IngestRunRecord, utc_now
 from app.domain.ports import (
     ArticleFetcher,
     Collector,
     DiscoveryRepository,
+    IngestRunRepository,
     LlmClient,
     Ranker,
     RawItemRepository,
@@ -46,6 +56,7 @@ class AppContainer:
     chat_limiter: SlidingWindowRateLimiter | None = None
     summary_limiter: SlidingWindowRateLimiter | None = None
     ingest_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    ingest_runs: IngestRunRepository = field(default_factory=InMemoryIngestRunRepository)
 
     def __post_init__(self) -> None:
         if self.chat_limiter is None:
@@ -63,13 +74,73 @@ class AppContainer:
     def run_ingest(self) -> RunIngest:
         return RunIngest(collectors=self.collectors, raw_items=self.raw_items)
 
-    async def run_ingest_exclusive(self, trigger: str) -> PipelineRunResult:
-        """Run ingest unless another run is in progress (scheduler and manual share this)."""
+    async def run_ingest_exclusive(
+        self, trigger: str, force: bool = False
+    ) -> PipelineRunResult:
+        """Run ingest unless another run is in progress (scheduler and manual share this).
+
+        Only sources whose interval has elapsed are collected (see application/schedule.py)
+        unless `force`. The run is written to the history afterwards; a history failure
+        never fails the run.
+        """
         if self.ingest_lock.locked():
             raise IngestAlreadyRunningError("An ingest run is already in progress")
         async with self.ingest_lock:
-            logger.info("ingest_start trigger=%s", trigger)
-            return await self.run_ingest().execute()
+            started_at = utc_now()
+            clock = time.perf_counter()
+            history: list[IngestRunRecord] = []
+            try:
+                history = list(await self.ingest_runs.list_recent(60))
+            except Exception:  # noqa: BLE001 - no history means "collect everything"
+                logger.warning("ingest history unavailable; collecting all sources")
+            due = due_sources(
+                [c.name for c in self.collectors],
+                parse_intervals(self.settings.source_min_interval_minutes),
+                history,
+                started_at,
+                force=force,
+            )
+            logger.info(
+                "ingest_start trigger=%s force=%s due=%d/%d",
+                trigger,
+                force,
+                len(due),
+                len(self.collectors),
+            )
+            result = await self.run_ingest().execute(due=due)
+            result.run_id = str(uuid4())
+            await self._record_run(trigger, force, started_at, clock, result)
+            return result
+
+    async def _record_run(self, trigger, force, started_at, clock, result) -> None:  # noqa: ANN001
+        run = IngestRunRecord(
+            id=result.run_id,
+            trigger=trigger,
+            started_at=started_at,
+            finished_at=utc_now(),
+            duration_ms=int((time.perf_counter() - clock) * 1000),
+            ok=result.ok,
+            total_created=result.total_created,
+            forced=force,
+            sources=[
+                {
+                    "source_name": s.source_name,
+                    "status": s.status,
+                    "collected": s.collected,
+                    "created": s.created,
+                    "duplicates": s.duplicates,
+                    "skipped": s.skipped,
+                    "failed": s.failed,
+                    "duration_ms": s.duration_ms,
+                    "errors": [e[:200] for e in s.errors[:3]],
+                }
+                for s in result.sources
+            ],
+        )
+        try:
+            await self.ingest_runs.save(run)
+        except Exception:  # noqa: BLE001
+            logger.exception("could not save ingest run history")
 
     def list_feed(self) -> ListFeed:
         return ListFeed(
@@ -125,6 +196,7 @@ def build_container(settings: Settings | None = None) -> AppContainer:
         ),
         raw_items=MongoRawItemRepository(),
         discoveries=MongoDiscoveryRepository(),
+        ingest_runs=MongoIngestRunRepository(),
         llm=build_llm_client(cfg, usage),
         usage=usage,
         ranker=CompositeRanker(),

@@ -100,6 +100,17 @@ In the GitHub repo: **Settings → Secrets and variables → Actions → New rep
 Then **Actions → Collect sources → Run workflow** to fill the feed right away. Without
 the secrets the workflow skips itself with a notice instead of failing.
 
+### What a run does
+
+1. **Wake**: polls `/health` (up to ~2 min) until the sleeping service answers.
+2. **Collect**: `POST /api/v1/pipeline/run`. Fast sources (Hacker News, lab blogs, ...) are
+   collected every run; slow ones (arXiv, HF daily papers, GitHub search, HF trending) only
+   every 3 hours (`SOURCE_MIN_INTERVAL_MINUTES`). The run page shows a per-source table.
+   *Run workflow → force* collects everything.
+3. **Record**: the run is stored in MongoDB (kept 60 days). `/health` shows `last_ingest`
+   (how long ago, how many new items) and `GET /api/v1/ops/runs` (header
+   `X-Pipeline-Token`) lists recent runs with per-source results and errors.
+
 Notes: scheduled workflows run from the default branch only. Each run uses 1-3 billed
 minutes; hourly stays inside the 2,000 free minutes/month of a private repo. If you
 want to be safer, change the cron to every 2-3 hours.

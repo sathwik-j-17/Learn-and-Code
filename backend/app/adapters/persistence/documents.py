@@ -2,6 +2,7 @@ from datetime import datetime
 
 from beanie import Document
 from pydantic import Field
+from pymongo import IndexModel
 
 from app.domain.enums import ProcessingStatus, SourceType
 
@@ -67,3 +68,20 @@ class DiscoveryDocument(Document):
     class Settings:
         name = "discoveries"
         indexes = ["raw_item_id", "category", "rank_score", "generated_at"]
+
+
+class IngestRunDocument(Document):
+    """One pipeline run. Expires after 60 days so the history never grows without bound."""
+
+    trigger: str
+    started_at: datetime
+    finished_at: datetime
+    duration_ms: int = 0
+    ok: bool = True
+    total_created: int = 0
+    forced: bool = False
+    sources: list[dict] = Field(default_factory=list)
+
+    class Settings:
+        name = "ingest_runs"
+        indexes = [IndexModel([("started_at", -1)], expireAfterSeconds=60 * 24 * 3600)]

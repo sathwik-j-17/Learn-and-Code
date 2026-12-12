@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from app.adapters.persistence.mappers import draft_fields
-from app.domain.entities import DiscoveryDraft, RankedDiscovery, RawItemRecord
+from app.domain.entities import DiscoveryDraft, IngestRunRecord, RankedDiscovery, RawItemRecord
 from app.domain.enums import ProcessingStatus
 from app.domain.hashing import canonicalize_url
 
@@ -82,3 +82,14 @@ class InMemoryDiscoveryRepository:
 
     async def exists_for_raw_item(self, raw_item_id: str) -> bool:
         return await self.get_by_raw_item(raw_item_id) is not None
+
+
+class InMemoryIngestRunRepository:
+    def __init__(self) -> None:
+        self._runs: list[IngestRunRecord] = []
+
+    async def save(self, run: IngestRunRecord) -> None:
+        self._runs.append(run)
+
+    async def list_recent(self, limit: int) -> Sequence[IngestRunRecord]:
+        return sorted(self._runs, key=lambda r: r.started_at, reverse=True)[:limit]

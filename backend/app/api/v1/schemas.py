@@ -82,6 +82,8 @@ class ChatResponse(BaseModel):
     reply: ChatMessageIn
     model: str
     context_chunks: int
+    # 0-3 post-specific questions the reader may ask next (generated with the answer).
+    follow_ups: list[str] = Field(default_factory=list)
 
 
 class SourceRunOut(BaseModel):
@@ -93,12 +95,43 @@ class SourceRunOut(BaseModel):
     failed: int
     duration_ms: int = 0
     errors: list[str] = Field(default_factory=list)
+    # "ok" | "error" | "not_due" (skipped because its per-source interval has not elapsed)
+    status: str = "ok"
 
 
 class PipelineRunResponse(BaseModel):
     ok: bool
     total_created: int
     sources: list[SourceRunOut]
+    run_id: str = ""
+    duration_ms: int = 0
+
+
+class IngestRunOut(BaseModel):
+    id: str
+    trigger: str
+    started_at: datetime
+    finished_at: datetime
+    duration_ms: int
+    ok: bool
+    total_created: int
+    forced: bool = False
+    sources: list[dict] = Field(default_factory=list)
+
+
+class RunsResponse(BaseModel):
+    runs: list[IngestRunOut]
+
+
+class LastIngestOut(BaseModel):
+    """The most recent pipeline run, so a stale feed is visible at a glance."""
+
+    started_at: datetime
+    finished_at: datetime
+    trigger: str
+    ok: bool
+    total_created: int
+    minutes_ago: int
 
 
 class HealthResponse(BaseModel):
@@ -113,6 +146,7 @@ class HealthResponse(BaseModel):
     scheduler_enabled: bool = False
     next_ingest_at: datetime | None = None
     pipeline_protected: bool = False
+    last_ingest: LastIngestOut | None = None
 
 
 class UsageRow(BaseModel):

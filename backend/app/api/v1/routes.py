@@ -11,8 +11,11 @@ from app.api.v1.schemas import (
     FeedItemOut,
     FeedResponse,
     HealthResponse,
+    IngestRunOut,
     ItemDetailOut,
+    LastIngestOut,
     PipelineRunResponse,
+    RunsResponse,
     SourceRunOut,
     SummarizeResponse,
     UsageResponse,
@@ -21,7 +24,7 @@ from app.application.chat import ChatGenerationError
 from app.application.dto import ItemNotFoundError, SummaryBusyError, SummaryGenerationError
 from app.core.container import AppContainer, IngestAlreadyRunningError
 from app.core.scheduler import next_run_time
-from app.domain.entities import ChatMessage, FeedItem, RankedDiscovery
+from app.domain.entities import ChatMessage, FeedItem, IngestRunRecord, RankedDiscovery, utc_now
 from app.domain.enums import FeedSection
 
 router = APIRouter()
@@ -115,6 +118,7 @@ async def health(request: Request) -> HealthResponse:
     container = _container(request)
     settings = container.settings
     llm = container.llm
+    last_ingest = await _last_ingest(container)
     name = getattr(llm, "name", settings.llm_provider)
     model = getattr(llm, "model", "")
     return HealthResponse(
@@ -128,7 +132,31 @@ async def health(request: Request) -> HealthResponse:
         scheduler_enabled=settings.scheduler_enabled,
         next_ingest_at=next_run_time(getattr(request.app.state, "scheduler", None)),
         pipeline_protected=bool(settings.pipeline_token),
+        last_ingest=last_ingest,
     )
+
+
+async def _last_ingest(container: AppContainer) -> LastIngestOut | None:
+    """Newest run from the stored history; health must never fail because of it."""
+    try:
+        runs = await container.ingest_runs.list_recent(1)
+    except Exception:  # noqa: BLE001
+        return None
+    if not runs:
+        return None
+    run = runs[0]
+    return LastIngestOut(
+        started_at=run.started_at,
+        finished_at=run.finished_at,
+        trigger=run.trigger,
+        ok=run.ok,
+        total_created=run.total_created,
+        minutes_ago=max(0, int((utc_now() - run.finished_at).total_seconds() // 60)),
+    )
+
+
+def _run_out(run: IngestRunRecord) -> IngestRunOut:
+    return IngestRunOut(**run.__dict__)
 
 
 @router.get("/api/v1/feed", response_model=FeedResponse)
@@ -196,7 +224,7 @@ async def summarize_item(item_id: str, request: Request) -> SummarizeResponse:
 
 @router.post("/api/v1/items/{item_id}/chat", response_model=ChatResponse)
 async def chat_with_item(item_id: str, body: ChatRequest, request: Request) -> ChatResponse:
-    """Chat with this post: answers grounded only in the item's own text. Rate-limited."""
+    """Ask the post: research-assistant answers grounded in the item's text. Rate-limited."""
     container = _container(request)
     if body.messages[-1].role != "user":
         raise HTTPException(status_code=422, detail="The last message must be from the user")
@@ -217,6 +245,7 @@ async def chat_with_item(item_id: str, body: ChatRequest, request: Request) -> C
         reply=ChatMessageIn(role="assistant", content=outcome.reply.content),
         model=outcome.reply.model,
         context_chunks=outcome.context_chunks,
+        follow_ups=outcome.follow_ups,
     )
 
 
@@ -233,16 +262,23 @@ async def get_discovery(discovery_id: str, request: Request) -> DiscoveryOut:
 async def run_pipeline(
     request: Request,
     x_pipeline_token: str | None = Header(default=None),
+    force: bool = Query(default=False, description="Collect every source, ignoring intervals"),
 ) -> PipelineRunResponse:
-    """Collect → dedupe → store raw items. No LLM spend. Protected by PIPELINE_TOKEN."""
+    """Collect → dedupe → store raw items. No LLM spend. Protected by PIPELINE_TOKEN.
+
+    Slow sources are skipped (`status: not_due`) until their interval elapses; `force`
+    collects everything.
+    """
     _require_pipeline_token(request, x_pipeline_token)
     try:
-        result = await _container(request).run_ingest_exclusive(trigger="api")
+        result = await _container(request).run_ingest_exclusive(trigger="api", force=force)
     except IngestAlreadyRunningError as exc:
         raise HTTPException(status_code=409, detail="An ingest run is already in progress") from exc
     return PipelineRunResponse(
         ok=result.ok,
         total_created=result.total_created,
+        run_id=result.run_id,
+        duration_ms=result.duration_ms,
         sources=[
             SourceRunOut(
                 source_name=s.source_name,
@@ -253,10 +289,23 @@ async def run_pipeline(
                 failed=s.failed,
                 duration_ms=s.duration_ms,
                 errors=s.errors,
+                status=s.status,
             )
             for s in result.sources
         ],
     )
+
+
+@router.get("/api/v1/ops/runs", response_model=RunsResponse)
+async def ingest_runs(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    x_pipeline_token: str | None = Header(default=None),
+) -> RunsResponse:
+    """Recent pipeline runs (newest first) with per-source results. Kept 60 days."""
+    _require_pipeline_token(request, x_pipeline_token)
+    runs = await _container(request).ingest_runs.list_recent(limit)
+    return RunsResponse(runs=[_run_out(r) for r in runs])
 
 
 @router.get("/api/v1/ops/usage", response_model=UsageResponse)

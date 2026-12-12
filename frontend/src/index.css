@@ -351,21 +351,31 @@ a {
   border-top: 1px solid var(--line);
 }
 
-.chat__suggestions {
+/* Follow-up questions generated with the previous answer (tap to ask). */
+.chat__followups {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
 }
 
 .chat__chip {
   border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 0.35rem 0.75rem;
+  border-radius: 14px;
+  padding: 0.4rem 0.8rem;
   background: rgba(255, 255, 255, 0.6);
   color: var(--accent-ink);
   cursor: pointer;
+  font: inherit;
   font-size: 0.9rem;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.chat__chip:hover {
+  background: white;
+  border-color: var(--accent);
 }
 
 .chat__log {
@@ -381,6 +391,38 @@ a {
   border-radius: 12px;
   line-height: 1.45;
   white-space: pre-wrap;
+}
+
+.chat__msg p {
+  margin: 0;
+}
+
+.chat__msg p + p {
+  margin-top: 0.6rem;
+}
+
+.chat__beyond {
+  padding-left: 0.65rem;
+  border-left: 3px solid var(--line);
+  color: var(--ink);
+}
+
+.chat__beyond-label {
+  display: block;
+  margin-bottom: 0.15rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.chat__end {
+  scroll-margin-bottom: 5rem; /* keep the newest answer clear of the sticky ask box */
+}
+
+.chat__thinking {
+  margin: 0 0 0.75rem;
 }
 
 .chat__msg--user {
@@ -423,8 +465,31 @@ a {
   cursor: not-allowed;
 }
 
-.chat__note {
-  font-size: 0.8rem;
-  color: var(--muted) !important;
-  margin-top: 0.4rem !important;
+/* Chat on phones: 16px input text (iOS zooms the page on smaller inputs), thumb-sized
+   targets, and the ask box stays at the bottom of the sheet while you read answers. */
+@media (max-width: 900px) {
+  .chat__form {
+    position: sticky;
+    bottom: 0;
+    padding: 0.6rem 0 calc(0.4rem + env(safe-area-inset-bottom));
+    background: var(--bg);
+  }
+
+  .chat__form input {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  .chat__form button {
+    min-height: 44px;
+  }
+
+  .chat__chip {
+    min-height: 44px;
+    font-size: 0.95rem;
+  }
+
+  .chat__followups {
+    align-items: stretch;
+  }
 }

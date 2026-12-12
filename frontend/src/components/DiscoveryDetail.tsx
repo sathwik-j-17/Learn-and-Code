@@ -77,7 +77,7 @@ export function DiscoveryDetail({ item, onClose, onSummaryReady }: Props) {
   if (!item) {
     return (
       <aside className="detail detail--empty">
-        <p>Open an item to get a plain-language explanation and chat with the post.</p>
+        <p>Open an item to get a plain-language explanation, and ask it questions.</p>
       </aside>
     )
   }
