@@ -17,10 +17,13 @@ const API_URL = (
 
 export class ApiError extends Error {
   status: number
+  /** Seconds the server asked us to wait before retrying (Retry-After), if it sent one. */
+  retryAfter?: number
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, retryAfter?: number) {
     super(message)
     this.status = status
+    this.retryAfter = retryAfter
   }
 }
 
@@ -42,7 +45,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // not JSON; keep raw text
     }
-    throw new ApiError(response.status, detail || `Request failed (${response.status})`)
+    const retryHeader = Number(response.headers.get('Retry-After'))
+    throw new ApiError(
+      response.status,
+      detail || `Request failed (${response.status})`,
+      Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : undefined,
+    )
   }
   return response.json() as Promise<T>
 }

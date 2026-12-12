@@ -7,5 +7,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
     globals: true,
+    // Let tests import the real stylesheet source (index.css?raw) for layout regression checks.
+    css: { include: [/index\.css/] },
   },
 })

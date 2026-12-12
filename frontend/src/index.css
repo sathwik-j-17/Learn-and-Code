@@ -302,10 +302,44 @@ a {
   overflow-y: auto;
 }
 
+/* Narrow screens (phones, small tablets): the feed is a single column, so a side panel
+   would render after the last card, thousands of pixels below the tapped card, and
+   tapping a card would look like it did nothing. Show the opened item as a full-screen
+   sheet instead, with a sticky Close bar. */
 @media (max-width: 900px) {
-  .detail {
-    position: static;
+  .detail--empty {
+    display: none;
+  }
+
+  .detail:not(.detail--empty) {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
     max-height: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--bg);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding-top: 0;
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  }
+
+  .detail:not(.detail--empty) .detail__top {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0 -1.25rem 0.75rem;
+    padding: calc(0.6rem + env(safe-area-inset-top)) 1.25rem 0.6rem;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .detail__close {
+    min-height: 44px;
+    min-width: 44px;
   }
 }
 

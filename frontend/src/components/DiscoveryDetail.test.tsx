@@ -83,4 +83,36 @@ describe('DiscoveryDetail', () => {
     expect(await screen.findByText(/runs on a laptop/)).toBeInTheDocument()
     expect(summarizeItem).toHaveBeenCalledTimes(2)
   })
+
+  it('retries automatically when the summarizer is busy (503), then shows the summary', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const busy = Object.assign(new Error('busy'), { status: 503, retryAfter: 4 })
+      summarizeItem.mockRejectedValueOnce(busy)
+      summarizeItem.mockResolvedValueOnce({ item_id: 'item-1', cached: false, summary })
+      render(<DiscoveryDetail item={item} onClose={() => {}} />)
+
+      expect(await screen.findByText(/busy\. Retrying in 4s/)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Try again/ })).not.toBeInTheDocument()
+      await vi.advanceTimersByTimeAsync(4100)
+      expect(await screen.findByText(/runs on a laptop/)).toBeInTheDocument()
+      expect(summarizeItem).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('gives up after a few busy answers and offers Try again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const busy = Object.assign(new Error('The AI summarizer is busy'), { status: 503, retryAfter: 3 })
+      summarizeItem.mockRejectedValue(busy)
+      render(<DiscoveryDetail item={item} onClose={() => {}} />)
+      for (let i = 0; i < 5; i++) await vi.advanceTimersByTimeAsync(3100)
+      expect(await screen.findByRole('button', { name: /Try again/ })).toBeInTheDocument()
+      expect(summarizeItem).toHaveBeenCalledTimes(5) // first try + 4 retries
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

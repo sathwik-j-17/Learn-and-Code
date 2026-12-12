@@ -40,3 +40,27 @@ describe('API base URL', () => {
     )
   })
 })
+
+
+describe('API errors', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('exposes the Retry-After header on a 503', async () => {
+    vi.resetModules()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 503,
+        headers: new Headers({ 'Retry-After': '6' }),
+        text: () => Promise.resolve(JSON.stringify({ detail: 'busy' })),
+      }),
+    )
+    const { summarizeItem } = await import('./client')
+    await expect(summarizeItem('x')).rejects.toMatchObject({
+      status: 503,
+      retryAfter: 6,
+      message: 'busy',
+    })
+  })
+})

@@ -23,7 +23,11 @@ class Settings(BaseSettings):
     # Tried when the primary fails. Providers without a key are skipped.
     llm_fallback_provider: Literal["", "none", "hf_router", "groq", "openai_compatible"] = "groq"
     llm_timeout_seconds: float = 60.0
-    llm_summary_max_tokens: int = 1200
+    # Output cap per summary. Hosted free tiers count it against tokens-per-minute.
+    llm_summary_max_tokens: int = 1000
+    # Retries on 429/503 from a provider, honouring its Retry-After hint.
+    llm_max_retries: int = 2
+    llm_retry_max_wait_seconds: float = 15.0
     llm_chat_max_tokens: int = 600
 
     # Hugging Face Inference Providers router (OpenAI-compatible). Key: HF_TOKEN.

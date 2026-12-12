@@ -1,11 +1,17 @@
 import logging
 
-from app.application.dto import ItemNotFoundError, SummaryGenerationError, SummaryOutcome
+from app.application.dto import (
+    ItemNotFoundError,
+    SummaryBusyError,
+    SummaryGenerationError,
+    SummaryOutcome,
+)
 from app.application.grounding import ensure_article_text
 from app.application.list_feed import is_cache_valid
 from app.application.locks import KeyedLocks
 from app.domain.entities import DiscoveryDraft
 from app.domain.enums import ProcessingStatus
+from app.domain.errors import find_rate_limit
 from app.domain.ports import ArticleFetcher, DiscoveryRepository, LlmClient, RawItemRepository
 
 logger = logging.getLogger(__name__)
@@ -57,6 +63,12 @@ class SummarizeItem:
             try:
                 explanation = await self._llm.explain(raw)
             except Exception as exc:  # noqa: BLE001
+                limited = find_rate_limit(exc)
+                if limited is not None:
+                    # Transient: the item is fine, so do not mark it failed.
+                    logger.warning("summary_rate_limited item=%s error=%s", raw.id, limited)
+                    wait = int(limited.retry_after or 10) + 1
+                    raise SummaryBusyError(str(limited), retry_after=min(max(wait, 3), 60)) from exc
                 logger.warning("summary_failed item=%s error=%s", raw.id, exc)
                 await self._raw_items.update_status(raw.id, ProcessingStatus.FAILED)
                 raise SummaryGenerationError(str(exc)) from exc

@@ -1,7 +1,8 @@
 PROMPT_VERSION = "v2"
 
-# Keep prompts small: lazy summaries are cheap only if the input is bounded.
-MAX_EXTRACT_CHARS = 12_000
+# Keep prompts small: lazy summaries are cheap only if the input is bounded, and free
+# hosted tiers (Groq: ~8k tokens/minute) allow only a few opens per minute otherwise.
+MAX_EXTRACT_CHARS = 6_000
 
 SYSTEM_PROMPT = """You are an analyst for AI Knowledge Radar.
 Explain a Generative AI development in plain language for a busy engineer,
