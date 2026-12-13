@@ -166,3 +166,22 @@ class ChatReply:
     content: str
     model: str
     usage: LlmUsage | None = None
+
+
+@dataclass
+class IngestRunRecord:
+    """One pipeline run, kept so `/health` and `/api/v1/ops/runs` can show history.
+
+    `sources` holds one dict per collector: source_name, status ("ok" | "error" |
+    "not_due"), collected, created, duplicates, skipped, failed, duration_ms, errors.
+    """
+
+    id: str
+    trigger: str  # "api" (GitHub Actions / manual) | "scheduler" (in-app APScheduler)
+    started_at: datetime
+    finished_at: datetime
+    duration_ms: int
+    ok: bool
+    total_created: int
+    forced: bool = False
+    sources: list[dict] = field(default_factory=list)

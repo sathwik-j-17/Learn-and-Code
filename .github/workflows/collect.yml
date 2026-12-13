@@ -6,6 +6,11 @@ on:
   schedule:
     - cron: "17 * * * *" # hourly, off the top of the hour to dodge scheduler congestion
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Collect every source now, ignoring the per-source intervals"
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -21,6 +26,7 @@ jobs:
     env:
       APP_URL: ${{ secrets.APP_URL }}
       PIPELINE_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
+      FORCE: ${{ inputs.force && 'true' || 'false' }}
     steps:
       - name: Check configuration
         id: config
@@ -51,7 +57,7 @@ jobs:
           base="${APP_URL%/}"
           # The token goes in a header file so it never appears in the process list or logs.
           printf 'X-Pipeline-Token: %s\n' "$PIPELINE_TOKEN" > "$RUNNER_TEMP/headers"
-          code=$(curl -sS -X POST "$base/api/v1/pipeline/run" \
+          code=$(curl -sS -X POST "$base/api/v1/pipeline/run?force=$FORCE" \
             -H @"$RUNNER_TEMP/headers" \
             --max-time 300 \
             --retry 3 --retry-delay 20 --retry-connrefused \
@@ -59,6 +65,13 @@ jobs:
           rm -f "$RUNNER_TEMP/headers"
           echo "HTTP $code"
           cat "$RUNNER_TEMP/out.json"; echo
+          # One-glance result on the run page (jq is preinstalled on GitHub runners).
+          if [ "$code" = "200" ]; then
+            {
+              echo "### Collection run"
+              jq -r '"Created **\(.total_created)** new items in \(.duration_ms) ms (ok: \(.ok))", "", "| source | status | collected | new | dupes |", "|---|---|---|---|---|", (.sources[] | "| \(.source_name) | \(.status) | \(.collected) | \(.created) | \(.duplicates) |")' "$RUNNER_TEMP/out.json"
+            } >> "$GITHUB_STEP_SUMMARY" || true
+          fi
           case "$code" in
             200) ;;
             409) echo "::notice::An ingest run was already in progress; nothing to do." ;;

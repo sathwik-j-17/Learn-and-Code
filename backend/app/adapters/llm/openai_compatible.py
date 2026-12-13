@@ -8,7 +8,7 @@ from typing import Any
 
 import httpx
 
-from app.adapters.llm.prompts import PROMPT_VERSION, SYSTEM_PROMPT, build_user_prompt, item_text
+from app.adapters.llm.prompts import PROMPT_VERSION, build_summary_prompt, item_text
 from app.adapters.llm.usage import UsageTracker, estimate_cost
 from app.domain.entities import (
     ChatMessage,
@@ -88,19 +88,15 @@ class OpenAICompatibleLlmClient:
         )
 
     async def explain(self, item: CollectedItem | RawItemRecord) -> ExplanationResult:
+        prompt = build_summary_prompt(item.title, item.url, item.source_name, item_text(item))
         payload: dict[str, Any] = {
             "model": self.model,
             "temperature": 0.2,
             "max_tokens": self._summary_max_tokens,
             "response_format": {"type": "json_object"},
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {
-                    "role": "user",
-                    "content": build_user_prompt(
-                        item.title, item.url, item.source_name, item_text(item)
-                    ),
-                },
+                {"role": "system", "content": prompt.system},
+                {"role": "user", "content": prompt.user},
             ],
         }
         content, usage = await self._complete(payload, operation="summary")
@@ -112,7 +108,7 @@ class OpenAICompatibleLlmClient:
     async def chat(self, system_prompt: str, messages: Sequence[ChatMessage]) -> ChatReply:
         payload: dict[str, Any] = {
             "model": self.model,
-            "temperature": 0.2,
+            "temperature": 0.4,  # a little warmer than summaries: answers should read naturally
             "max_tokens": self._chat_max_tokens,
             "messages": [{"role": "system", "content": system_prompt}]
             + [{"role": m.role, "content": m.content} for m in messages],

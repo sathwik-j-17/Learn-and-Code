@@ -89,4 +89,6 @@ export interface ChatResponse {
   reply: ChatMessage
   model: string
   context_chunks: number
+  /** 0-3 post-specific questions the reader may ask next. */
+  follow_ups?: string[]
 }

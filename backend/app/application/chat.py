@@ -1,12 +1,14 @@
 import logging
+import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from app.application.dto import ItemNotFoundError
 from app.application.grounding import ensure_article_text
 from app.domain.entities import ChatMessage, ChatReply, RawItemRecord
 from app.domain.ports import ArticleFetcher, LlmClient, RawItemRepository
 from app.domain.text import chunk_text, tokenize
+from app.prompts import get_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -17,24 +19,61 @@ _STOPWORDS = frozenset(
 )
 MAX_HISTORY_MESSAGES = 8
 
-CHAT_SYSTEM_PROMPT = """You are the "chat with this post" assistant for AI Knowledge Radar.
-Answer the reader's questions using ONLY the source text below.
-If the answer is not in the source text, say that the post does not cover it.
-Do not invent numbers, dates, benchmarks or claims. Keep answers short and plain.
-
-Title: {title}
-Source: {source_name}
-URL: {url}
-
-Source text:
-{context}
-"""
-
 
 def build_chat_system_prompt(title: str, url: str, source_name: str, context: str) -> str:
-    return CHAT_SYSTEM_PROMPT.format(
-        title=title, source_name=source_name, url=url, context=context.strip()
+    """Render the `chat` prompt (app/prompts/chat/) with the article text filled in."""
+    prompt = get_prompt("chat").render(
+        title=title, source_name=source_name, url=url, article=context.strip()
     )
+    return prompt.system
+
+
+# Appended to the reader's question when the first answer was a refusal (see ChatWithItem).
+_REFUSAL_RETRY_HINT = (
+    "\n\n(Answer this helpfully. Use the article where it is relevant and your own general "
+    "knowledge for the rest, in a paragraph starting with \"Beyond the article:\". Do not say "
+    "the article does not cover it.)"
+)
+_NOUN = r"(?:post|article|text|source|extract|blog|paper|piece|content|page|excerpt|material)"
+_REFUSAL = re.compile(
+    rf"\b{_NOUN}\b[^.\n]{{0,40}}\b(?:does\s*n[o']?t|do(?:es)?\s+not|did\s+not|is\s*n[o']?t|"
+    rf"is\s+not|never|cannot|can't|can\s+not)\s+(?:\w+\s+){{0,2}}"
+    rf"(?:cover|mention|discuss|address|say|state|specify|provide|include|contain|explain|"
+    rf"describe|offer|give|speak|talk|reference)",
+    re.IGNORECASE,
+)
+_SHORT_ANSWER_CHARS = 350
+_FOLLOW_UPS = re.compile(r"<follow_ups>(.*?)(</follow_ups>|\Z)", re.DOTALL | re.IGNORECASE)
+MAX_FOLLOW_UPS = 3
+
+
+def split_follow_ups(text: str) -> tuple[str, list[str]]:
+    """Separate the answer from the trailing `<follow_ups>` block the prompt asks for.
+
+    Tolerant by design: no block means no suggestions; a block cut off by the token limit
+    keeps only its complete lines; bullets and numbering are stripped; duplicates and
+    over-long lines dropped. The answer never contains the block.
+    """
+    match = _FOLLOW_UPS.search(text)
+    if match is None:
+        return text.strip(), []
+    answer = (text[: match.start()] + text[match.end() :]).strip()
+    lines = match.group(1).strip().splitlines()
+    if not match.group(2):  # unterminated: the last line may be cut mid-sentence
+        lines = lines[:-1]
+    questions: list[str] = []
+    for line in lines:
+        cleaned = re.sub(r"^\s*(?:[-*\u2022]|\d+[.)])\s*", "", line).strip().strip("\"'")
+        if 8 <= len(cleaned) <= 140 and cleaned.lower() not in {q.lower() for q in questions}:
+            questions.append(cleaned)
+    return answer, questions[:MAX_FOLLOW_UPS]
+
+
+def is_refusal(answer: str) -> bool:
+    """True for short replies that only say the post does not cover the question."""
+    if len(answer) > _SHORT_ANSWER_CHARS or "beyond the article" in answer.lower():
+        return False  # long, or it already adds labelled background: a real answer
+    return _REFUSAL.search(answer) is not None
 
 
 class ChatGenerationError(RuntimeError):
@@ -43,8 +82,10 @@ class ChatGenerationError(RuntimeError):
 
 @dataclass
 class ChatOutcome:
-    reply: ChatReply
+    reply: ChatReply  # content has the follow-up block removed
     context_chunks: int
+    follow_ups: list[str] = field(default_factory=list)
+    retried: bool = False  # the first answer was a refusal and was regenerated
 
 
 @dataclass
@@ -56,8 +97,8 @@ class GroundingContext:
 def build_grounding_context(
     raw: RawItemRecord,
     question: str,
-    max_chars: int = 12_000,
-    chunk_chars: int = 3_200,
+    max_chars: int = 10_000,
+    chunk_chars: int = 3_000,
     overlap_chars: int = 400,
     top_k: int = 3,
 ) -> GroundingContext:
@@ -95,7 +136,12 @@ def build_grounding_context(
 
 
 class ChatWithItem:
-    """"Chat with this post": answers grounded only in the item's own text."""
+    """"Ask this post": a research / Q&A assistant grounded in the item's own text.
+
+    The article is the primary source; for anything it does not answer the model uses
+    general knowledge, labelled "Beyond the article:". It does not refuse (see the
+    `chat` prompt). Follow-up questions arrive in the same completion (no extra call).
+    """
 
     def __init__(
         self,
@@ -103,7 +149,7 @@ class ChatWithItem:
         llm: LlmClient,
         fetcher: ArticleFetcher | None = None,
         min_extract_chars: int = 400,
-        max_context_chars: int = 12_000,
+        max_context_chars: int = 10_000,
     ) -> None:
         self._raw_items = raw_items
         self._llm = llm
@@ -128,9 +174,40 @@ class ChatWithItem:
             raw.title, raw.url, raw.source_name, context.text
         )
         history = list(messages)[-MAX_HISTORY_MESSAGES:]
+        reply = await self._ask(raw.id, system_prompt, history)
+        answer, follow_ups = split_follow_ups(reply.content)
+        retried = False
+        if is_refusal(answer):
+            # The prompt forbids refusals, but small models sometimes still do it. Ask once
+            # more with an explicit nudge; if that fails, keep the first answer.
+            logger.info("chat_refusal_retry item=%s", raw.id)
+            last = history[-1]
+            nudged = [
+                *history[:-1],
+                ChatMessage(role="user", content=last.content + _REFUSAL_RETRY_HINT),
+            ]
+            try:
+                second = await self._ask(raw.id, system_prompt, nudged)
+            except ChatGenerationError:
+                second = None
+            if second is not None:
+                retry_answer, retry_follow_ups = split_follow_ups(second.content)
+                if retry_answer:
+                    reply, answer, follow_ups = second, retry_answer, retry_follow_ups
+                    retried = True
+        reply.content = answer
+        return ChatOutcome(
+            reply=reply,
+            context_chunks=context.chunks_used,
+            follow_ups=follow_ups,
+            retried=retried,
+        )
+
+    async def _ask(
+        self, item_id: str, system_prompt: str, history: Sequence[ChatMessage]
+    ) -> ChatReply:
         try:
-            reply = await self._llm.chat(system_prompt, history)
+            return await self._llm.chat(system_prompt, history)
         except Exception as exc:  # noqa: BLE001
-            logger.warning("chat_failed item=%s error=%s", raw.id, type(exc).__name__)
+            logger.warning("chat_failed item=%s error=%s", item_id, type(exc).__name__)
             raise ChatGenerationError(str(exc)) from exc
-        return ChatOutcome(reply=reply, context_chunks=context.chunks_used)

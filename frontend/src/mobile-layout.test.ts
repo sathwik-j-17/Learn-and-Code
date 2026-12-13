@@ -15,4 +15,11 @@ describe('mobile layout', () => {
   it('hides the "open an item" placeholder on narrow screens', () => {
     expect(narrow).toMatch(/\.detail--empty\s*\{[^}]*display:\s*none/)
   })
+
+  it('keeps the chat box usable on phones (16px input, sticky, big tap targets)', () => {
+    const chat = css.slice(css.lastIndexOf('@media (max-width: 900px)'))
+    expect(chat).toMatch(/\.chat__form input\s*\{[^}]*font-size:\s*16px/)
+    expect(chat).toMatch(/\.chat__form\s*\{[^}]*position:\s*sticky/)
+    expect(chat).toMatch(/\.chat__chip\s*\{[^}]*min-height:\s*44px/)
+  })
 })

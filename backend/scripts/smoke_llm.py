@@ -15,7 +15,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.adapters.collectors.github import GitHubTrendingStubCollector  # noqa: E402
 from app.adapters.llm import UsageTracker, groq_client, hf_router_client  # noqa: E402
-from app.application.chat import build_chat_system_prompt  # noqa: E402
+from app.application.chat import (  # noqa: E402
+    build_chat_system_prompt,
+    is_refusal,
+    split_follow_ups,
+)
 from app.core.logging import configure_logging  # noqa: E402
 from app.core.settings import Settings  # noqa: E402
 from app.domain.entities import ChatMessage  # noqa: E402
@@ -43,8 +47,11 @@ async def main(provider: str) -> None:
     system = build_chat_system_prompt(
         item.title, item.url, item.source_name, item.extracted_content
     )
-    reply = await client.chat(system, [ChatMessage(role="user", content="What does it do?")])
-    print("chat     =", reply.content[:200])
+    for question in ("What does it do?", "How does this compare to similar tools?"):
+        reply = await client.chat(system, [ChatMessage(role="user", content=question)])
+        answer, follow_ups = split_follow_ups(reply.content)
+        print(f"chat     = {question!r} -> {answer[:300]!r}")
+        print("refusal  =", is_refusal(answer), "| follow-ups =", follow_ups)
     print("usage    =", usage.snapshot())
 
 

@@ -70,7 +70,7 @@ export function summarizeItem(id: string): Promise<SummarizeResponse> {
   })
 }
 
-/** Ask a question about one post; answers are grounded in that post only. */
+/** Ask a question about one post: grounded in the post, with labelled general knowledge. */
 export function chatWithItem(id: string, messages: ChatMessage[]): Promise<ChatResponse> {
   return request<ChatResponse>(`/api/v1/items/${encodeURIComponent(id)}/chat`, {
     method: 'POST',

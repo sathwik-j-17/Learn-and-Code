@@ -1,6 +1,6 @@
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from uuid import uuid4
 
 from app.application.dto import PipelineRunResult, SourceRunResult
@@ -28,17 +28,26 @@ class RunIngest:
         self._collectors = collectors
         self._raw_items = raw_items
 
-    async def execute(self) -> PipelineRunResult:
+    async def execute(self, due: Collection[str] | None = None) -> PipelineRunResult:
+        """Run every collector, or only those named in `due` (the others are reported as
+        `not_due`). `due=None` means all of them."""
         result = PipelineRunResult()
+        started = time.perf_counter()
         for collector in self._collectors:
+            if due is not None and collector.name not in due:
+                result.sources.append(SourceRunResult(source_name=collector.name, not_due=True))
+                continue
             source_result = await self._run_source(collector)
             result.sources.append(source_result)
             result.total_created += source_result.created
+        result.duration_ms = _elapsed_ms(started)
         logger.info(
-            "ingest_run created=%d sources=%d errors=%d",
+            "ingest_run created=%d sources=%d not_due=%d errors=%d duration_ms=%d",
             result.total_created,
             len(result.sources),
+            sum(1 for s in result.sources if s.not_due),
             sum(len(s.errors) for s in result.sources),
+            result.duration_ms,
         )
         return result
 

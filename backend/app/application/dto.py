@@ -13,12 +13,21 @@ class SourceRunResult:
     failed: int = 0
     duration_ms: int = 0
     errors: list[str] = field(default_factory=list)
+    not_due: bool = False  # skipped on purpose: its per-source interval has not elapsed
+
+    @property
+    def status(self) -> str:
+        if self.not_due:
+            return "not_due"
+        return "error" if self.errors else "ok"
 
 
 @dataclass
 class PipelineRunResult:
     sources: list[SourceRunResult] = field(default_factory=list)
     total_created: int = 0
+    duration_ms: int = 0
+    run_id: str = ""
 
     @property
     def ok(self) -> bool:

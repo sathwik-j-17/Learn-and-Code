@@ -28,7 +28,8 @@ class Settings(BaseSettings):
     # Retries on 429/503 from a provider, honouring its Retry-After hint.
     llm_max_retries: int = 2
     llm_retry_max_wait_seconds: float = 15.0
-    llm_chat_max_tokens: int = 600
+    # Chat answer + 2-3 follow-up questions; Groq counts this against tokens-per-minute.
+    llm_chat_max_tokens: int = 700
 
     # Hugging Face Inference Providers router (OpenAI-compatible). Key: HF_TOKEN.
     hf_router_base_url: str = "https://router.huggingface.co/v1"
@@ -54,6 +55,12 @@ class Settings(BaseSettings):
     scheduler_enabled: bool = False
     ingest_interval_minutes: int = 60
     scheduler_run_on_startup: bool = True
+    # Minimum minutes between collections of a slow source, "name=minutes,...". Sources not
+    # listed run on every trigger (hourly via GitHub Actions). `?force=true` ignores this.
+    source_min_interval_minutes: str = (
+        "arxiv=180,hf_daily_papers=180,github_search=180,"
+        "hf_trending_models=180,hf_trending_datasets=180,hf_trending_spaces=180"
+    )
     # Shared secret for POST /api/v1/pipeline/run and GET /api/v1/ops/usage
     # (header X-Pipeline-Token). Empty = open, for local dev only.
     pipeline_token: str = ""

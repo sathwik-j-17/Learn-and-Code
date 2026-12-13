@@ -7,6 +7,7 @@ from app.domain.entities import (
     CollectedItem,
     DiscoveryDraft,
     ExplanationResult,
+    IngestRunRecord,
     RankedDiscovery,
     RawItemRecord,
 )
@@ -91,4 +92,14 @@ class Ranker(Protocol):
         ...
 
     def rank(self, items: Sequence[RawItemRecord]) -> list[tuple[RawItemRecord, float]]:
+        ...
+
+
+class IngestRunRepository(Protocol):
+    """History of pipeline runs (newest first when listed)."""
+
+    async def save(self, run: IngestRunRecord) -> None:
+        ...
+
+    async def list_recent(self, limit: int) -> Sequence[IngestRunRecord]:
         ...

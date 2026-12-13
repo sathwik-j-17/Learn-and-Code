@@ -68,11 +68,11 @@ class MockLlmClient:
         )
 
     async def chat(self, system_prompt: str, messages: Sequence[ChatMessage]) -> ChatReply:
-        """Echo the source sentence that best overlaps the question (no model call)."""
+        """Offline stand-in: echo the best-matching article sentence, never refuse."""
         self.chat_calls += 1
         question = next((m.content for m in reversed(messages) if m.role == "user"), "")
-        context = system_prompt.split("Source text:", 1)[-1]
-        sentences = [s.strip() for s in context.replace("\n", " ").split(". ") if s.strip()]
+        article = system_prompt.split("<article>", 1)[-1].split("</article>", 1)[0]
+        sentences = [s.strip() for s in article.replace("\n", " ").split(". ") if s.strip()]
         q_tokens = {t for t in tokenize(question) if len(t) > 2}
         best, best_score = "", 0
         for sentence in sentences:
@@ -80,9 +80,16 @@ class MockLlmClient:
             if score > best_score:
                 best, best_score = sentence, score
         if best_score == 0:
-            content = "The post does not seem to cover that. (mock reply — no LLM configured)"
+            content = (
+                "Beyond the article: a general-knowledge answer would go here. "
+                "(mock reply, no LLM configured)"
+            )
         else:
-            content = f"From the post: {best.rstrip('.')}. (mock reply — no LLM configured)"
+            content = f"From the post: {best.rstrip('.')}. (mock reply, no LLM configured)"
+        content += (
+            "\n\n<follow_ups>\n- What are the main trade-offs?\n"
+            "- How would I try this in practice?\n</follow_ups>"
+        )
         return ChatReply(
             content=content,
             model="mock",

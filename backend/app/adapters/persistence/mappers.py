@@ -1,5 +1,11 @@
-from app.adapters.persistence.documents import DiscoveryDocument, RawItemDocument
-from app.domain.entities import DiscoveryDraft, RankedDiscovery, RawItemRecord
+from datetime import datetime, timezone
+
+from app.adapters.persistence.documents import (
+    DiscoveryDocument,
+    IngestRunDocument,
+    RawItemDocument,
+)
+from app.domain.entities import DiscoveryDraft, IngestRunRecord, RankedDiscovery, RawItemRecord
 
 
 def raw_doc_to_entity(doc: RawItemDocument) -> RawItemRecord:
@@ -85,3 +91,22 @@ def draft_fields(draft: DiscoveryDraft, source_meta: RawItemRecord) -> dict:
         "output_tokens": usage.output_tokens if usage else 0,
         "cost_usd": usage.cost_usd if usage else 0.0,
     }
+
+
+def _aware(value: datetime) -> datetime:
+    """MongoDB hands back naive UTC datetimes; the app compares aware ones."""
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def run_doc_to_entity(doc: IngestRunDocument) -> IngestRunRecord:
+    return IngestRunRecord(
+        id=str(doc.id),
+        trigger=doc.trigger,
+        started_at=_aware(doc.started_at),
+        finished_at=_aware(doc.finished_at),
+        duration_ms=doc.duration_ms,
+        ok=doc.ok,
+        total_created=doc.total_created,
+        forced=doc.forced,
+        sources=list(doc.sources),
+    )
