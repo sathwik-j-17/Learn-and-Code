@@ -81,8 +81,9 @@ class MockLlmClient:
             if score > best_score:
                 best, best_score = sentence, score
         if best_score == 0:
+            label = "Beyond the article:" if marker == "article" else "General knowledge:"
             content = (
-                "Beyond the article: a general-knowledge answer would go here. "
+                f"{label} a general-knowledge answer would go here. "
                 "(mock reply, no LLM configured)"
             )
         else:
