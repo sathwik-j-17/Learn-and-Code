@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 from app.application.dto import ItemNotFoundError
 from app.application.grounding import ensure_article_text
+from app.application.safety import spotlight
 from app.domain.entities import ChatMessage, ChatReply, RawItemRecord
 from app.domain.ports import ArticleFetcher, LlmClient, RawItemRepository
 from app.domain.text import chunk_text, tokenize
@@ -20,10 +21,19 @@ _STOPWORDS = frozenset(
 MAX_HISTORY_MESSAGES = 8
 
 
+def policy_text() -> str:
+    """The shared scope and safety policy (app/prompts/policy/)."""
+    return get_prompt("policy").render().system
+
+
 def build_chat_system_prompt(title: str, url: str, source_name: str, context: str) -> str:
     """Render the `chat` prompt (app/prompts/chat/) with the article text filled in."""
     prompt = get_prompt("chat").render(
-        title=title, source_name=source_name, url=url, article=context.strip()
+        policy=policy_text(),
+        title=title,
+        source_name=source_name,
+        url=url,
+        article=spotlight(context.strip()),
     )
     return prompt.system
 
