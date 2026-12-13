@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ApiError, fetchFeed, runPipeline } from '../api/client'
 import { DiscoveryDetail } from '../components/DiscoveryDetail'
 import { Feed } from '../components/Feed'
+import { SearchBar } from '../components/SearchBar'
 import type { FeedItem, FeedSection } from '../types/discovery'
 
 const SECTIONS: Array<{ id: FeedSection; label: string }> = [
@@ -95,6 +96,13 @@ export function HomePage() {
         </div>
         {status ? <p className="status">{status}</p> : null}
         {error ? <p className="error">{error}</p> : null}
+        <SearchBar
+          onResults={(found) => {
+            setItems(found)
+            setSelectedId(null)
+          }}
+          onClear={() => void loadFeed(section)}
+        />
       </header>
 
       <nav className="tabs" aria-label="Feed sections">

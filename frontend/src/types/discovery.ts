@@ -92,3 +92,12 @@ export interface ChatResponse {
   /** 0-3 post-specific questions the reader may ask next. */
   follow_ups?: string[]
 }
+
+export interface SearchResponse {
+  query: string
+  items: FeedItem[]
+  count: number
+  mode: 'local' | 'web'
+  cached: boolean
+  sources: Array<{ name: string; status: string; found: number; created: number }>
+}

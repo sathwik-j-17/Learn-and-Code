@@ -5,6 +5,7 @@ import type {
   FeedSection,
   ItemDetail,
   PipelineRunResponse,
+  SearchResponse,
   SummarizeResponse,
 } from '../types/discovery'
 
@@ -57,6 +58,20 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function fetchFeed(section: FeedSection = 'news', limit = 20): Promise<FeedResponse> {
   return request<FeedResponse>(`/api/v1/feed?limit=${limit}&section=${section}`)
+}
+
+/** Search saved items (no external calls). */
+export function searchLocal(q: string, limit = 20): Promise<SearchResponse> {
+  return request<SearchResponse>(
+    '/api/v1/search?q=' + encodeURIComponent(q) + '&limit=' + String(limit),
+  )
+}
+
+/** "Search the web": fetch fresh results from HF, arXiv, HN and GitHub (explicit only). */
+export function searchWeb(q: string): Promise<SearchResponse> {
+  return request<SearchResponse>('/api/v1/search/web?q=' + encodeURIComponent(q), {
+    method: 'POST',
+  })
 }
 
 export function fetchItem(id: string): Promise<ItemDetail> {
