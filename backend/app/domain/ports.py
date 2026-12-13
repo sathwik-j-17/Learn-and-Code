@@ -65,6 +65,10 @@ class RawItemRepository(Protocol):
     async def list_recent(self, limit: int) -> Sequence[RawItemRecord]:
         ...
 
+    async def search(self, query: str, limit: int) -> Sequence[RawItemRecord]:
+        """Full-text search over title, keywords, tags and extract (best match first)."""
+        ...
+
 
 class DiscoveryRepository(Protocol):
     """Cache of generated explanations, one per raw item."""
