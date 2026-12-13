@@ -28,6 +28,24 @@ class FeedResponse(BaseModel):
     section: str | None = None
 
 
+class SearchSourceOut(BaseModel):
+    name: str
+    status: str  # "ok" | "error" | "timeout"
+    found: int = 0
+    created: int = 0
+
+
+class SearchResponse(BaseModel):
+    """Local search (GET /api/v1/search) or "Search the web" (POST /api/v1/search/web)."""
+
+    query: str
+    items: list[FeedItemOut]
+    count: int
+    mode: str = "local"  # "local" | "web"
+    cached: bool = False
+    sources: list[SearchSourceOut] = Field(default_factory=list)
+
+
 class DiscoveryOut(BaseModel):
     """Cached plain-language explanation of one item (generated on first open)."""
 
