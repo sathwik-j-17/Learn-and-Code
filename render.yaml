@@ -35,6 +35,14 @@ services:
         sync: false
       - key: HF_TOKEN # optional: HF router fallback and higher Hub API limits
         sync: false
+      - key: LLM_DAILY_TOKEN_CAP # hard daily cap across all providers (keeps us on free tiers)
+        value: "300000"
+      - key: GROQ_FALLBACK_MODELS # extra Groq model with its own free daily quota
+        value: openai/gpt-oss-120b
+      - key: GEMINI_API_KEY # optional free fallback; leave empty to disable
+        sync: false
+      - key: OPENROUTER_API_KEY # optional free fallback; leave empty to disable
+        sync: false
 
       # --- Collection ---
       - key: COLLECTOR_MODE
