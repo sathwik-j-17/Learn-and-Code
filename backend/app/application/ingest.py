@@ -4,9 +4,10 @@ from collections.abc import Collection, Sequence
 from uuid import uuid4
 
 from app.application.dto import PipelineRunResult, SourceRunResult
-from app.domain.entities import RawItemRecord, utc_now
+from app.domain.entities import CollectedItem, RawItemRecord, utc_now
 from app.domain.enums import ProcessingStatus
 from app.domain.hashing import canonicalize_url, content_hash
+from app.domain.metadata import with_keywords
 from app.domain.ports import Collector, RawItemRepository
 
 logger = logging.getLogger(__name__)
@@ -68,39 +69,11 @@ class RunIngest:
                 source_result.skipped += 1
                 continue
             try:
-                digest = item.content_hash or content_hash(
-                    item.url, item.title, item.extracted_content
-                )
-                existing = await self._raw_items.find_by_content_hash(digest)
-                if existing is None:
-                    existing = await self._raw_items.find_by_url(item.url)
-
-                if existing is not None:
+                _, created = await store_item(self._raw_items, item)
+                if created:
+                    source_result.created += 1
+                else:
                     source_result.duplicates += 1
-                    if item.metrics:
-                        await self._raw_items.update_metrics(existing.id, dict(item.metrics))
-                    continue
-
-                await self._raw_items.save(
-                    RawItemRecord(
-                        id=str(uuid4()),
-                        source_name=item.source_name,
-                        source_type=item.source_type,
-                        title=item.title.strip(),
-                        url=item.url,
-                        canonical_url=canonicalize_url(item.url),
-                        extracted_content=item.extracted_content,
-                        content_hash=digest,
-                        processing_status=ProcessingStatus.COLLECTED,
-                        collected_at=utc_now(),
-                        published_at=item.published_at,
-                        external_id=item.external_id,
-                        metrics=dict(item.metrics),
-                        tags=list(item.tags),
-                        extra=dict(item.extra),
-                    )
-                )
-                source_result.created += 1
             except Exception as exc:  # noqa: BLE001
                 logger.exception("Failed storing item from %s", collector.name)
                 source_result.failed += 1
@@ -123,3 +96,43 @@ class RunIngest:
 
 def _elapsed_ms(started: float) -> int:
     return int((time.perf_counter() - started) * 1000)
+
+
+async def store_item(
+    raw_items: RawItemRepository, item: CollectedItem
+) -> tuple[RawItemRecord, bool]:
+    """Dedupe (content hash, then canonical URL) and store one collected item.
+
+    Returns (record, created). A duplicate gets its popularity metrics refreshed and the
+    stored record is returned. Used by scheduled collection and by live web search.
+    """
+    digest = item.content_hash or content_hash(item.url, item.title, item.extracted_content)
+    existing = await raw_items.find_by_content_hash(digest)
+    if existing is None:
+        existing = await raw_items.find_by_url(item.url)
+    if existing is not None:
+        if item.metrics:
+            await raw_items.update_metrics(existing.id, dict(item.metrics))
+        return existing, False
+    record = await raw_items.save(
+        RawItemRecord(
+            id=str(uuid4()),
+            source_name=item.source_name,
+            source_type=item.source_type,
+            title=item.title.strip(),
+            url=item.url,
+            canonical_url=canonicalize_url(item.url),
+            extracted_content=item.extracted_content,
+            content_hash=digest,
+            processing_status=ProcessingStatus.COLLECTED,
+            collected_at=utc_now(),
+            published_at=item.published_at,
+            external_id=item.external_id,
+            metrics=dict(item.metrics),
+            tags=list(item.tags),
+            extra=with_keywords(
+                dict(item.extra), item.title, item.extracted_content, item.url, list(item.tags)
+            ),
+        )
+    )
+    return record, True
