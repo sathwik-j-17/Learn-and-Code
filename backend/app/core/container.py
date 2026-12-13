@@ -7,6 +7,7 @@ from uuid import uuid4
 from app.adapters.collectors import HttpxFetcher, build_collectors
 from app.adapters.fetch import HttpArticleFetcher
 from app.adapters.llm import UsageTracker, build_llm_client
+from app.adapters.llm.prompt_guard import GroqPromptGuard
 from app.adapters.llm.prompts import PROMPT_VERSION
 from app.adapters.persistence import (
     InMemoryIngestRunRepository,
@@ -17,7 +18,7 @@ from app.adapters.persistence import (
 )
 from app.adapters.ranking import CompositeRanker
 from app.adapters.ratelimit import SlidingWindowRateLimiter
-from app.application.chat import ChatWithItem
+from app.application.chat import ChatWithItem, StudyChat
 from app.application.dto import PipelineRunResult
 from app.application.ingest import RunIngest
 from app.application.list_feed import GetDiscovery, GetItem, ListFeed
@@ -32,6 +33,7 @@ from app.domain.ports import (
     DiscoveryRepository,
     IngestRunRepository,
     LlmClient,
+    PromptGuard,
     Ranker,
     RawItemRepository,
 )
@@ -58,6 +60,7 @@ class AppContainer:
     summary_limiter: SlidingWindowRateLimiter | None = None
     ingest_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     ingest_runs: IngestRunRepository = field(default_factory=InMemoryIngestRunRepository)
+    prompt_guard: PromptGuard | None = None
 
     def __post_init__(self) -> None:
         if self.chat_limiter is None:
@@ -175,10 +178,27 @@ class AppContainer:
             llm=self.llm,
             fetcher=self.fetcher,
             min_extract_chars=self.settings.article_fetch_min_chars,
+            guard=self.prompt_guard,
+        )
+
+    def study_chat(self) -> StudyChat:
+        return StudyChat(
+            raw_items=self.raw_items,
+            llm=self.llm,
+            guard=self.prompt_guard,
+            pool_size=self.settings.study_chat_pool_size,
+            top_k=self.settings.study_chat_top_k,
         )
 
     def get_discovery(self) -> GetDiscovery:
         return GetDiscovery(discoveries=self.discoveries)
+
+
+def build_prompt_guard(cfg: Settings) -> PromptGuard | None:
+    """Groq Prompt Guard when a Groq key is set and live LLMs are on; else rules only."""
+    if not cfg.prompt_guard_enabled or cfg.use_mock_llm or not cfg.groq_api_key:
+        return None
+    return GroqPromptGuard(cfg.groq_api_key, cfg.groq_base_url, cfg.prompt_guard_model)
 
 
 def build_container(settings: Settings | None = None) -> AppContainer:
@@ -201,4 +221,5 @@ def build_container(settings: Settings | None = None) -> AppContainer:
         llm=build_llm_client(cfg, usage, ledger=MongoTokenLedger()),
         usage=usage,
         ranker=CompositeRanker(),
+        prompt_guard=build_prompt_guard(cfg),
     )

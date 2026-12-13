@@ -45,6 +45,13 @@ class Settings(BaseSettings):
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_model: str = "openai/gpt-oss-20b:free"
 
+    # Prompt Guard 2 on Groq: second opinion only for messages the rules flag as suspicious.
+    prompt_guard_enabled: bool = True
+    prompt_guard_model: str = "meta-llama/llama-prompt-guard-2-86m"
+    # Study chat: how many recent items keyword retrieval looks through, and how many it cites.
+    study_chat_pool_size: int = 300
+    study_chat_top_k: int = 6
+
     # Hugging Face Inference Providers router (OpenAI-compatible). Key: HF_TOKEN.
     hf_router_base_url: str = "https://router.huggingface.co/v1"
     hf_model: str = "google/gemma-3-4b-it"
