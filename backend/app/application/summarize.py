@@ -11,7 +11,7 @@ from app.application.list_feed import is_cache_valid
 from app.application.locks import KeyedLocks
 from app.domain.entities import DiscoveryDraft
 from app.domain.enums import ProcessingStatus
-from app.domain.errors import find_rate_limit
+from app.domain.errors import LlmBudgetExceededError, find_rate_limit
 from app.domain.ports import ArticleFetcher, DiscoveryRepository, LlmClient, RawItemRepository
 
 logger = logging.getLogger(__name__)
@@ -62,6 +62,8 @@ class SummarizeItem:
             )
             try:
                 explanation = await self._llm.explain(raw)
+            except LlmBudgetExceededError:
+                raise  # the app's daily cap, not a problem with this item
             except Exception as exc:  # noqa: BLE001
                 limited = find_rate_limit(exc)
                 if limited is not None:

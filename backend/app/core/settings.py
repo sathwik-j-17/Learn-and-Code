@@ -31,6 +31,20 @@ class Settings(BaseSettings):
     # Chat answer + 2-3 follow-up questions; Groq counts this against tokens-per-minute.
     llm_chat_max_tokens: int = 700
 
+    # Hard cap on LLM tokens per UTC day across every provider (0 = no cap). Groq's free
+    # tier allows ~200K tokens/day per model; the cap keeps the app inside free limits.
+    llm_daily_token_cap: int = 300_000
+    # Extra Groq models tried after the primary/fallback, same GROQ_API_KEY, each with its
+    # own free daily quota (comma-separated), e.g. "openai/gpt-oss-120b".
+    groq_fallback_models: str = ""
+    # Optional free fallbacks, enabled only when their key is set.
+    gemini_api_key: str = ""
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    gemini_model: str = "gemini-2.5-flash-lite"
+    openrouter_api_key: str = ""
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    openrouter_model: str = "openai/gpt-oss-20b:free"
+
     # Hugging Face Inference Providers router (OpenAI-compatible). Key: HF_TOKEN.
     hf_router_base_url: str = "https://router.huggingface.co/v1"
     hf_model: str = "google/gemma-3-4b-it"

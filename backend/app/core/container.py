@@ -13,6 +13,7 @@ from app.adapters.persistence import (
     MongoDiscoveryRepository,
     MongoIngestRunRepository,
     MongoRawItemRepository,
+    MongoTokenLedger,
 )
 from app.adapters.ranking import CompositeRanker
 from app.adapters.ratelimit import SlidingWindowRateLimiter
@@ -197,7 +198,7 @@ def build_container(settings: Settings | None = None) -> AppContainer:
         raw_items=MongoRawItemRepository(),
         discoveries=MongoDiscoveryRepository(),
         ingest_runs=MongoIngestRunRepository(),
-        llm=build_llm_client(cfg, usage),
+        llm=build_llm_client(cfg, usage, ledger=MongoTokenLedger()),
         usage=usage,
         ranker=CompositeRanker(),
     )

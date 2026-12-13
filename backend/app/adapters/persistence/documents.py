@@ -85,3 +85,18 @@ class IngestRunDocument(Document):
     class Settings:
         name = "ingest_runs"
         indexes = [IndexModel([("started_at", -1)], expireAfterSeconds=60 * 24 * 3600)]
+
+
+class LlmDailyUsageDocument(Document):
+    """LLM tokens used per UTC day (the hard daily cap survives restarts). Kept 40 days."""
+
+    day: str
+    tokens: int = 0
+    created_at: datetime
+
+    class Settings:
+        name = "llm_daily_usage"
+        indexes = [
+            IndexModel([("day", 1)], unique=True),
+            IndexModel([("created_at", 1)], expireAfterSeconds=40 * 24 * 3600),
+        ]

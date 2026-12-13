@@ -1,8 +1,9 @@
 import logging
 
-from app.adapters.llm.fallback import FallbackLlmClient
+from app.adapters.llm.budget import DailyTokenBudget, TokenLedger
 from app.adapters.llm.mock import MockLlmClient
 from app.adapters.llm.openai_compatible import OpenAICompatibleLlmClient
+from app.adapters.llm.router import LlmRouter
 from app.adapters.llm.usage import UsageTracker
 from app.core.settings import Settings
 
@@ -45,6 +46,75 @@ def groq_client(settings: Settings, usage: UsageTracker) -> OpenAICompatibleLlmC
     )
 
 
+def _extra_client(
+    settings: Settings,
+    usage: UsageTracker,
+    *,
+    name: str,
+    base_url: str,
+    api_key: str,
+    model: str,
+    send_reasoning_effort: bool = True,
+) -> OpenAICompatibleLlmClient:
+    return OpenAICompatibleLlmClient(
+        name=name,
+        base_url=base_url,
+        api_key=api_key,
+        model=model,
+        timeout_seconds=settings.llm_timeout_seconds,
+        summary_max_tokens=settings.llm_summary_max_tokens,
+        chat_max_tokens=settings.llm_chat_max_tokens,
+        max_retries=0,  # fail over fast: the router moves on to the next free provider
+        retry_max_wait_seconds=settings.llm_retry_max_wait_seconds,
+        usage=usage,
+        send_reasoning_effort=send_reasoning_effort,
+    )
+
+
+def optional_fallbacks(settings: Settings, usage: UsageTracker) -> list:
+    """Extra free providers, each only when its key is configured (see .env.example)."""
+    clients = []
+    if settings.groq_api_key:
+        models = [m.strip() for m in settings.groq_fallback_models.split(",") if m.strip()]
+        for model in models:
+            if model != settings.groq_model:
+                clients.append(
+                    _extra_client(
+                        settings,
+                        usage,
+                        name="groq",
+                        base_url=settings.groq_base_url,
+                        api_key=settings.groq_api_key,
+                        model=model,
+                    )
+                )
+    if settings.gemini_api_key:
+        clients.append(
+            _extra_client(
+                settings,
+                usage,
+                name="gemini",
+                base_url=settings.gemini_base_url,
+                api_key=settings.gemini_api_key,
+                model=settings.gemini_model,
+                send_reasoning_effort=False,
+            )
+        )
+    if settings.openrouter_api_key:
+        clients.append(
+            _extra_client(
+                settings,
+                usage,
+                name="openrouter",
+                base_url=settings.openrouter_base_url,
+                api_key=settings.openrouter_api_key,
+                model=settings.openrouter_model,
+                send_reasoning_effort=False,
+            )
+        )
+    return clients
+
+
 _BUILDERS = {
     "hf_router": (hf_router_client, "hf_token"),
     "groq": (groq_client, "groq_api_key"),
@@ -52,8 +122,11 @@ _BUILDERS = {
 }
 
 
-def build_llm_client(settings: Settings, usage: UsageTracker | None = None):  # noqa: ANN201
-    """Mock by default. Otherwise primary provider + optional fallback.
+def build_llm_client(  # noqa: ANN201
+    settings: Settings, usage: UsageTracker | None = None, ledger: TokenLedger | None = None
+):
+    """Mock by default. Otherwise an LlmRouter over: primary, fallback, extra Groq models,
+    then Gemini / OpenRouter when their keys are set, all under LLM_DAILY_TOKEN_CAP.
 
     Providers without a key are skipped; if none has a key we log a warning and use
     the mock client, so local dev never needs secrets.
@@ -78,6 +151,10 @@ def build_llm_client(settings: Settings, usage: UsageTracker | None = None):  # 
     if not clients:
         logger.warning("No LLM provider has a key; falling back to the mock LLM")
         return MockLlmClient()
-    if len(clients) == 1:
-        return clients[0]
-    return FallbackLlmClient(clients)
+    clients.extend(optional_fallbacks(settings, usage))
+    return LlmRouter(
+        clients,
+        budget=DailyTokenBudget(settings.llm_daily_token_cap, ledger),
+        summary_output_tokens=settings.llm_summary_max_tokens,
+        chat_output_tokens=settings.llm_chat_max_tokens,
+    )

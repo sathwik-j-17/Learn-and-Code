@@ -7,6 +7,7 @@ from app.adapters.persistence.mongo import (
     MongoDiscoveryRepository,
     MongoIngestRunRepository,
     MongoRawItemRepository,
+    MongoTokenLedger,
 )
 
 __all__ = [
@@ -16,4 +17,5 @@ __all__ = [
     "MongoDiscoveryRepository",
     "MongoIngestRunRepository",
     "MongoRawItemRepository",
+    "MongoTokenLedger",
 ]
