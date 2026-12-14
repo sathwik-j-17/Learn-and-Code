@@ -31,6 +31,7 @@ This document lists **current** runtime dependencies and **planned** ones by ver
 | MongoDB 7 (`docker-compose.yml`) | Primary datastore |
 | Hugging Face Inference Providers router | Default live LLM for on-open summaries and chat (`google/gemma-3-4b-it`, key `HF_TOKEN`) |
 | Groq OpenAI-compatible API | Fallback LLM (`openai/gpt-oss-20b`, key `GROQ_API_KEY`) |
+| Gemini embeddings (optional) | Meaning-based search (`gemini-embedding-001`, 256 dimensions, free tier, key `GEMINI_API_KEY`); see docs/search.md |
 | GitHub Actions | CI: backend ruff + pytest, frontend lint + test + build |
 
 ### External sources (live, verified Dec 2026)
