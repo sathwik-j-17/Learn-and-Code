@@ -17,6 +17,10 @@ from app.api.v1.schemas import (
     ItemDetailOut,
     LastIngestOut,
     PipelineRunResponse,
+    QuotaOut,
+    QuotaResponse,
+    RelatedPaperOut,
+    RelatedPapersResponse,
     RunsResponse,
     SearchInterpretationOut,
     SearchResponse,
@@ -311,6 +315,18 @@ async def search_web(
     )
 
 
+@router.get("/api/v1/search/web/quota", response_model=QuotaResponse)
+async def web_search_quota(request: Request) -> QuotaResponse:
+    """How much of each metered free-tier web source (Tavily) has been used this period.
+    Empty when none is configured, so the page shows nothing."""
+    container = _container(request)
+    quotas = [
+        QuotaOut(name=a.name, used=await a.used(), cap=a.cap, period=a.period)
+        for a in container.allowances.values()
+    ]
+    return QuotaResponse(quotas=quotas)
+
+
 @router.get("/api/v1/items/{item_id}", response_model=ItemDetailOut)
 async def get_item(item_id: str, request: Request) -> ItemDetailOut:
     """Raw item plus cached summary if present. Never generates."""
@@ -321,6 +337,29 @@ async def get_item(item_id: str, request: Request) -> ItemDetailOut:
     return ItemDetailOut(
         item=_feed_item_out(item),
         summary=_discovery_out(summary) if summary else None,
+    )
+
+
+@router.get("/api/v1/items/{item_id}/related", response_model=RelatedPapersResponse)
+async def related_papers(item_id: str, request: Request) -> RelatedPapersResponse:
+    """Papers related to an arXiv paper item (Semantic Scholar). Status "off" when no key is
+    configured, so the page simply shows no box. Never breaks the paper card."""
+    container = _container(request)
+    if container.related_papers is None or not container.related_papers.enabled:
+        return RelatedPapersResponse(status="off")
+    _enforce_limit(container.search_limiter, request, "related papers")
+    record = await container.raw_items.get(item_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Item not found")
+    result = await container.related_papers.execute(record)
+    return RelatedPapersResponse(
+        status=result.status,
+        papers=[
+            RelatedPaperOut(
+                title=p.title, url=p.url, year=p.year, citations=p.citations, tldr=p.tldr
+            )
+            for p in result.papers
+        ],
     )
 
 

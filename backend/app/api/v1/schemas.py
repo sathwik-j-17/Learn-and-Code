@@ -61,6 +61,34 @@ class SearchInterpretationOut(BaseModel):
     since_days: int | None = None
 
 
+class QuotaOut(BaseModel):
+    """A metered free-tier source: "used" of "cap" requests this "period"."""
+
+    name: str
+    used: int
+    cap: int
+    period: str  # "month" | "day"
+
+
+class QuotaResponse(BaseModel):
+    quotas: list[QuotaOut] = Field(default_factory=list)
+
+
+class RelatedPaperOut(BaseModel):
+    title: str
+    url: str
+    year: int | None = None
+    citations: int | None = None
+    tldr: str = ""
+
+
+class RelatedPapersResponse(BaseModel):
+    """"off" (no Semantic Scholar key), "none" (not an arXiv paper), "limit", "error" or "ok"."""
+
+    status: str
+    papers: list[RelatedPaperOut] = Field(default_factory=list)
+
+
 class SearchResponse(BaseModel):
     """Local search (GET /api/v1/search) or "Search the web" (POST /api/v1/search/web)."""
 

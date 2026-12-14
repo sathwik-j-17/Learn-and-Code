@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from uuid import uuid4
 
 from app.adapters.collectors import HttpxFetcher, build_collectors
+from app.adapters.collectors.http import HttpFetcher
 from app.adapters.embeddings import GeminiEmbedder
 from app.adapters.fetch import HttpArticleFetcher
 from app.adapters.llm import UsageTracker, build_llm_client
@@ -20,18 +21,23 @@ from app.adapters.persistence import (
 )
 from app.adapters.ranking import CompositeRanker
 from app.adapters.ratelimit import SlidingWindowRateLimiter
+from app.adapters.related import SemanticScholarClient
 from app.adapters.search import build_live_sources
+from app.adapters.search.live import LiveSource
+from app.adapters.search.tavily import TavilySearch
 from app.application.chat import ChatWithItem, StudyChat
 from app.application.dto import PipelineRunResult
 from app.application.embeddings import EmbedPending, SemanticSearch, VectorIndex
 from app.application.ingest import RunIngest
 from app.application.list_feed import GetDiscovery, GetItem, ListFeed
 from app.application.locks import KeyedLocks
+from app.application.quota import Allowance, UsageLedger
+from app.application.related import RelatedPapers
 from app.application.schedule import due_sources, parse_intervals
 from app.application.search import LiveSearch, LocalSearch
 from app.application.summarize import DeepDiveItem, SummarizeItem
 from app.core.settings import Settings, get_settings
-from app.domain.entities import IngestRunRecord, utc_now
+from app.domain.entities import CollectedItem, IngestRunRecord, utc_now
 from app.domain.ports import (
     ArticleFetcher,
     Collector,
@@ -44,6 +50,7 @@ from app.domain.ports import (
     Ranker,
     RawItemRepository,
 )
+from app.domain.query import ParsedQuery
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +75,9 @@ class AppContainer:
     search_limiter: SlidingWindowRateLimiter | None = None
     web_search_limiter: SlidingWindowRateLimiter | None = None
     live_search: LiveSearch | None = None
+    # Metered free-tier APIs by name ("tavily"), shown to readers as "used of cap".
+    allowances: dict[str, Allowance] = field(default_factory=dict)
+    related_papers: RelatedPapers | None = None
     ingest_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     ingest_runs: IngestRunRepository = field(default_factory=InMemoryIngestRunRepository)
     prompt_guard: PromptGuard | None = None
@@ -274,6 +284,39 @@ def build_embeddings(
     return embedder, store, VectorIndex(store, embedder.tag, max_items=cfg.semantic_index_size)
 
 
+def build_web_sources(
+    cfg: Settings, http: HttpFetcher, ledger: UsageLedger
+) -> tuple[dict[str, LiveSource], dict[str, Allowance]]:
+    """The always-on web sources, plus Tavily when a key is set and its cap is above zero."""
+    sources = build_live_sources(http, per_source=cfg.web_search_per_source)
+    allowances: dict[str, Allowance] = {}
+    if cfg.tavily_api_key and cfg.tavily_monthly_cap > 0:
+        allowance = Allowance(ledger, "tavily", cfg.tavily_monthly_cap, "month")
+        tavily = TavilySearch(
+            cfg.tavily_api_key,
+            allowance,
+            max_results=cfg.tavily_max_results,
+            timeout_seconds=cfg.web_search_timeout_seconds,
+        )
+
+        async def tavily_source(query: ParsedQuery) -> list[CollectedItem]:
+            return await tavily.search(query.raw)
+
+        sources["tavily"] = tavily_source
+        allowances["tavily"] = allowance
+    return sources, allowances
+
+
+def build_related_papers(
+    cfg: Settings, allowances: dict[str, Allowance], ledger: UsageLedger
+) -> RelatedPapers | None:
+    if not cfg.semantic_scholar_api_key or cfg.semantic_scholar_daily_cap <= 0:
+        return None
+    allowance = Allowance(ledger, "semantic_scholar", cfg.semantic_scholar_daily_cap, "day")
+    client = SemanticScholarClient(cfg.semantic_scholar_api_key, allowance)
+    return RelatedPapers(client, limit=cfg.related_papers_count)
+
+
 def build_prompt_guard(cfg: Settings) -> PromptGuard | None:
     """Groq Prompt Guard when a Groq key is set and live LLMs are on; else rules only."""
     if not cfg.prompt_guard_enabled or cfg.use_mock_llm or not cfg.groq_api_key:
@@ -290,13 +333,17 @@ def build_container(settings: Settings | None = None) -> AppContainer:
     )
     raw_items = MongoRawItemRepository()
     embedder, embedding_store, vector_index = build_embeddings(cfg)
+    ledger = MongoTokenLedger()
+    live_sources, allowances = build_web_sources(cfg, http, ledger)
     return AppContainer(
+        allowances=allowances,
+        related_papers=build_related_papers(cfg, allowances, ledger),
         embedder=embedder,
         embedding_store=embedding_store,
         vector_index=vector_index,
         settings=cfg,
         live_search=LiveSearch(
-            build_live_sources(http, per_source=cfg.web_search_per_source),
+            live_sources,
             raw_items,
             ttl_seconds=cfg.web_search_cache_minutes * 60,
             timeout_seconds=cfg.web_search_timeout_seconds,
@@ -309,7 +356,7 @@ def build_container(settings: Settings | None = None) -> AppContainer:
         raw_items=raw_items,
         discoveries=MongoDiscoveryRepository(),
         ingest_runs=MongoIngestRunRepository(),
-        llm=build_llm_client(cfg, usage, ledger=MongoTokenLedger()),
+        llm=build_llm_client(cfg, usage, ledger=ledger),
         usage=usage,
         ranker=CompositeRanker(),
         prompt_guard=build_prompt_guard(cfg),
