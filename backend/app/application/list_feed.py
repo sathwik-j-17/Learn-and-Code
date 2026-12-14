@@ -1,5 +1,6 @@
 from collections.abc import Collection, Sequence
 
+from app.domain.card import card_tags_for, read_minutes_for, tldr_for
 from app.domain.entities import FeedItem, RankedDiscovery, RawItemRecord
 from app.domain.enums import kind_for, section_for
 from app.domain.ports import DiscoveryRepository, Ranker, RawItemRepository
@@ -10,12 +11,16 @@ FEED_WINDOW = 300
 
 
 def to_feed_item(raw: RawItemRecord, rank_score: float) -> FeedItem:
+    kind = kind_for(raw.source_type)
     return FeedItem(
         raw=raw,
         rank_score=rank_score,
         snippet=make_snippet(raw.extracted_content),
         section=section_for(raw.source_type).value,
-        kind=kind_for(raw.source_type).value,
+        kind=kind.value,
+        tldr=tldr_for(raw, kind),
+        read_minutes=read_minutes_for(raw),
+        card_tags=card_tags_for(raw, kind),
     )
 
 

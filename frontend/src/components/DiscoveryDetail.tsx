@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { summarizeItem } from '../api/client'
+import { deepDiveItem, summarizeItem } from '../api/client'
 import type { Discovery, FeedItem } from '../types/discovery'
+import { kindLabel } from './format'
 
 interface Props {
   item: FeedItem | null
@@ -88,7 +89,7 @@ export function DiscoveryDetail({ item, onClose, onAsk, onSummaryReady }: Props)
     <div className="detail">
       <div className="detail__top">
         <p className="detail__eyebrow">
-          {state.status === 'ready' ? `${state.summary.category} · ` : ''}
+          {kindLabel(item.kind) ? `${kindLabel(item.kind)} · ` : ''}
           {item.source_name}
         </p>
         {onClose ? (
@@ -118,7 +119,7 @@ export function DiscoveryDetail({ item, onClose, onAsk, onSummaryReady }: Props)
         </div>
       ) : null}
 
-      {state.status === 'ready' ? <SummarySections summary={state.summary} /> : null}
+      {state.status === 'ready' ? <SummarySections key={state.summary.id} summary={state.summary} itemId={item.id} /> : null}
 
       {onAsk ? (
         <button type="button" className="detail__ask" onClick={onAsk}>
@@ -133,39 +134,92 @@ export function DiscoveryDetail({ item, onClose, onAsk, onSummaryReady }: Props)
   )
 }
 
-function SummarySections({ summary }: { summary: Discovery }) {
+/** The layered card: TL;DR, key points, who it is for, facts, then a deep dive on request. */
+function SummarySections({ summary, itemId }: { summary: Discovery; itemId: string }) {
+  const facts = Object.entries(summary.facts ?? {})
+  const [deep, setDeep] = useState(summary.deep_dive ?? '')
+  const [deepState, setDeepState] = useState<'idle' | 'loading' | 'error'>('idle')
+  const [deepError, setDeepError] = useState('')
+
+  async function goDeeper() {
+    setDeepState('loading')
+    try {
+      const res = await deepDiveItem(itemId)
+      setDeep(res.deep_dive)
+      setDeepState('idle')
+    } catch (err) {
+      setDeepError(err instanceof Error ? err.message : 'Could not write the deep dive')
+      setDeepState('error')
+    }
+  }
+
   return (
     <>
       <section>
-        <h3>30-second summary</h3>
-        <p>{summary.summary_30s}</p>
+        <h3>TL;DR</h3>
+        <p className="detail__tldr">{summary.summary_30s}</p>
+        {summary.level || summary.tags.length > 0 ? (
+          <ul className="card__tags" aria-label="Level and tags">
+            {summary.level ? <li className="card__tag--level">{summary.level}</li> : null}
+            {summary.tags.map((tag) => (
+              <li key={tag}>{tag}</li>
+            ))}
+          </ul>
+        ) : null}
       </section>
-      <section>
-        <h3>What problem it addresses</h3>
-        <p>{summary.problem}</p>
-      </section>
-      <section>
-        <h3>How it works</h3>
-        <p>{summary.how_it_works}</p>
-      </section>
-      <section>
-        <h3>Why it matters</h3>
-        <p>{summary.why_it_matters}</p>
-      </section>
-      <section>
-        <h3>Who should care</h3>
-        <p>{summary.who_should_care}</p>
-      </section>
-      <details>
-        <summary>Deep dive</summary>
-        <p className="detail__deep">{summary.deep_dive}</p>
-      </details>
+      {summary.key_points.length > 0 ? (
+        <section>
+          <h3>Key points</h3>
+          <ul className="detail__points">
+            {summary.key_points.map((point) => (
+              <li key={point}>{point}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {summary.use_it_if ? (
+        <section>
+          <h3>Use it if</h3>
+          <p>{summary.use_it_if}</p>
+        </section>
+      ) : null}
+      {facts.length > 0 ? (
+        <section>
+          <h3>Facts</h3>
+          <dl className="detail__facts">
+            {facts.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
       {summary.uncertainty_notes ? (
         <section>
-          <h3>Uncertainty</h3>
+          <h3>Not stated</h3>
           <p>{summary.uncertainty_notes}</p>
         </section>
       ) : null}
+      {deep ? (
+        <section>
+          <h3>Deep dive</h3>
+          <p className="detail__deep">{deep}</p>
+        </section>
+      ) : (
+        <section>
+          <button
+            type="button"
+            className="detail__deeper"
+            onClick={() => void goDeeper()}
+            disabled={deepState === 'loading'}
+          >
+            {deepState === 'loading' ? 'Writing the deep dive…' : 'Go deeper'}
+          </button>
+          {deepState === 'error' ? <p className="error">{deepError}</p> : null}
+        </section>
+      )}
       <p className="detail__provenance">Summary by {summary.model}</p>
     </>
   )

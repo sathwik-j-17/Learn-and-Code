@@ -26,7 +26,7 @@ from app.application.list_feed import GetDiscovery, GetItem, ListFeed
 from app.application.locks import KeyedLocks
 from app.application.schedule import due_sources, parse_intervals
 from app.application.search import LiveSearch, LocalSearch
-from app.application.summarize import SummarizeItem
+from app.application.summarize import DeepDiveItem, SummarizeItem
 from app.core.settings import Settings, get_settings
 from app.domain.entities import IngestRunRecord, utc_now
 from app.domain.ports import (
@@ -179,6 +179,17 @@ class AppContainer:
 
     def summarize_item(self) -> SummarizeItem:
         return SummarizeItem(
+            raw_items=self.raw_items,
+            discoveries=self.discoveries,
+            llm=self.llm,
+            locks=self.locks,
+            prompt_version=PROMPT_VERSION,
+            fetcher=self.fetcher,
+            min_extract_chars=self.settings.article_fetch_min_chars,
+        )
+
+    def deep_dive_item(self) -> DeepDiveItem:
+        return DeepDiveItem(
             raw_items=self.raw_items,
             discoveries=self.discoveries,
             llm=self.llm,

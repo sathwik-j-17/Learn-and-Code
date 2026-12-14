@@ -1,5 +1,5 @@
 import type { FeedItem } from '../types/discovery'
-import { formatMetrics, relativeTime } from './format'
+import { formatMetrics, kindLabel, relativeTime } from './format'
 
 interface Props {
   item: FeedItem
@@ -9,7 +9,7 @@ interface Props {
   onAsk?: (id: string) => void
 }
 
-/** Raw feed card: title, source, extractive snippet, cheap metadata. No AI summary here. */
+/** Feed card: type, source, TL;DR and tags from rules (no AI call), cheap metadata. */
 export function DiscoveryCard({ item, selected, onSelect, onAsk }: Props) {
   const metrics = formatMetrics(item)
   const when = relativeTime(item.published_at ?? item.collected_at)
@@ -28,6 +28,7 @@ export function DiscoveryCard({ item, selected, onSelect, onAsk }: Props) {
       tabIndex={0}
     >
       <header className="card__meta">
+        <span className={`card__kind card__kind--${item.kind}`}>{kindLabel(item.kind)}</span>
         <span className="card__category">{item.source_name}</span>
         {when ? <span className="card__source">{when}</span> : null}
         {metrics.map((m) => (
@@ -35,12 +36,17 @@ export function DiscoveryCard({ item, selected, onSelect, onAsk }: Props) {
             {m}
           </span>
         ))}
-        {item.summary_status === 'ready' ? (
-          <span className="card__badge">Summary ready</span>
-        ) : null}
+        {item.tldr ? <span className="card__metric">{item.read_minutes} min read</span> : null}
       </header>
       <h2 className="card__title">{item.title}</h2>
-      {item.snippet ? <p className="card__summary">{item.snippet}</p> : null}
+      {item.tldr ? <p className="card__summary">{item.tldr}</p> : null}
+      {item.card_tags.length > 0 ? (
+        <ul className="card__tags" aria-label="Tags">
+          {item.card_tags.map((tag) => (
+            <li key={tag}>{tag}</li>
+          ))}
+        </ul>
+      ) : null}
       <footer className="card__actions">
         <button
           type="button"
@@ -50,7 +56,7 @@ export function DiscoveryCard({ item, selected, onSelect, onAsk }: Props) {
             onSelect(item.id)
           }}
         >
-          Explain this
+          Expand
         </button>
         {onAsk ? (
           <button

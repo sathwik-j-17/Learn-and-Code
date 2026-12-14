@@ -100,6 +100,11 @@ class InMemoryDiscoveryRepository:
     async def exists_for_raw_item(self, raw_item_id: str) -> bool:
         return await self.get_by_raw_item(raw_item_id) is not None
 
+    async def set_deep_dive(self, discovery_id: str, text: str) -> None:
+        existing = self._items.get(discovery_id)
+        if existing is not None:
+            self._items[discovery_id] = replace(existing, deep_dive=text)
+
 
 class InMemoryIngestRunRepository:
     def __init__(self) -> None:

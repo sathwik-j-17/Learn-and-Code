@@ -41,9 +41,12 @@ const item = (id: string, title: string, kind: FeedItem['kind'] = 'paper'): Feed
   extra: {},
   rank_score: 1,
   summary_status: 'none',
+  tldr: '',
+  read_minutes: 1,
+  card_tags: [],
 })
 
-const summary = { summary_30s: 'A short summary of the paper.', problem: 'p', how_it_works: 'h', why_it_matters: 'w', who_should_care: 'c', category: 'Research', deep_dive: 'd', uncertainty_notes: '', model: 'm' } as unknown as Discovery
+const summary = { id: 's1', summary_30s: 'A short summary of the paper.', category: 'Research', deep_dive: 'd', uncertainty_notes: '', model: 'm', kind: 'paper', key_points: ['One'], use_it_if: '', facts: {}, level: '', tags: [] } as unknown as Discovery
 
 const chatReply = (content: string) => ({
   item_id: null,

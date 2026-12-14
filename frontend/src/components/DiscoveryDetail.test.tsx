@@ -4,9 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Discovery, FeedItem } from '../types/discovery'
 
 const summarizeItem = vi.fn()
+const deepDiveItem = vi.fn()
 
 vi.mock('../api/client', () => ({
   summarizeItem: (id: string) => summarizeItem(id),
+  deepDiveItem: (id: string) => deepDiveItem(id),
 }))
 
 const { DiscoveryDetail } = await import('./DiscoveryDetail')
@@ -27,6 +29,9 @@ const item: FeedItem = {
   extra: {},
   rank_score: 0.5,
   summary_status: 'none',
+  tldr: '',
+  read_minutes: 1,
+  card_tags: [],
 }
 
 const summary: Discovery = {
@@ -34,13 +39,13 @@ const summary: Discovery = {
   raw_item_id: 'item-1',
   title: 'A new open model',
   summary_30s: 'It is a small open model that runs on a laptop.',
-  problem: 'Big models are expensive.',
-  how_it_works: 'Distillation.',
-  why_it_matters: 'Cheaper local inference.',
-  who_should_care: 'Builders',
+  problem: '',
+  how_it_works: '',
+  why_it_matters: '',
+  who_should_care: '',
   category: 'Models',
-  deep_dive: 'More detail',
-  uncertainty_notes: '',
+  deep_dive: '',
+  uncertainty_notes: 'Benchmarks are not in the text.',
   relevance_score: 0.9,
   source_name: 'Hugging Face Blog',
   source_type: 'hf_blog',
@@ -54,11 +59,66 @@ const summary: Discovery = {
   input_tokens: 100,
   output_tokens: 50,
   cost_usd: 0.00001,
+  kind: 'model',
+  key_points: ['Runs on a laptop.', 'Distilled from a larger model.', 'Open weights.'],
+  use_it_if: 'You want local inference without a GPU.',
+  facts: { Size: '4B', Licence: 'Apache-2.0' },
+  level: 'beginner',
+  tags: ['local', 'distillation'],
 }
 
 describe('DiscoveryDetail', () => {
   beforeEach(() => {
     summarizeItem.mockReset()
+    deepDiveItem.mockReset()
+  })
+
+  it('renders the layered card: TL;DR, key points, use it if, facts, not stated', async () => {
+    summarizeItem.mockResolvedValue({ item_id: 'item-1', cached: false, summary })
+    render(<DiscoveryDetail item={item} onClose={() => {}} />)
+
+    expect(await screen.findByText(/runs on a laptop\./)).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(
+      expect.arrayContaining(['Runs on a laptop.', 'Open weights.', 'beginner', 'local']),
+    )
+    expect(screen.getByText('You want local inference without a GPU.')).toBeInTheDocument()
+    expect(screen.getByText('Licence')).toBeInTheDocument()
+    expect(screen.getByText('Apache-2.0')).toBeInTheDocument()
+    expect(screen.getByText('Benchmarks are not in the text.')).toBeInTheDocument()
+    expect(screen.queryByText('How it works')).not.toBeInTheDocument()
+  })
+
+  it('writes the deep dive only when asked', async () => {
+    const user = userEvent.setup()
+    summarizeItem.mockResolvedValue({ item_id: 'item-1', cached: false, summary })
+    deepDiveItem.mockResolvedValue({ item_id: 'item-1', cached: false, deep_dive: 'Three paragraphs.' })
+    render(<DiscoveryDetail item={item} onClose={() => {}} />)
+
+    await screen.findByText(/runs on a laptop\./)
+    expect(deepDiveItem).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Go deeper' }))
+    expect(await screen.findByText('Three paragraphs.')).toBeInTheDocument()
+    expect(deepDiveItem).toHaveBeenCalledWith('item-1')
+    expect(screen.queryByRole('button', { name: 'Go deeper' })).not.toBeInTheDocument()
+  })
+
+  it('shows a stored deep dive straight away and reports a failed one', async () => {
+    const user = userEvent.setup()
+    summarizeItem.mockResolvedValueOnce({
+      item_id: 'item-1',
+      cached: true,
+      summary: { ...summary, deep_dive: 'Stored deep dive.' },
+    })
+    const first = render(<DiscoveryDetail item={item} onClose={() => {}} />)
+    expect(await screen.findByText('Stored deep dive.')).toBeInTheDocument()
+    first.unmount()
+
+    summarizeItem.mockResolvedValueOnce({ item_id: 'item-1', cached: true, summary })
+    deepDiveItem.mockRejectedValueOnce(new Error('The deep dive failed. Try again shortly.'))
+    render(<DiscoveryDetail item={item} onClose={() => {}} />)
+    await user.click(await screen.findByRole('button', { name: 'Go deeper' }))
+    expect(await screen.findByText(/deep dive failed/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Go deeper' })).toBeEnabled()
   })
 
   it('generates the summary on open: loading, then sections', async () => {

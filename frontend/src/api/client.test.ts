@@ -83,3 +83,21 @@ describe('API errors', () => {
     })
   })
 })
+
+describe('deep dive', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('POSTs to the deep-dive endpoint of the item', async () => {
+    vi.resetModules()
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ item_id: 'a b', cached: false, deep_dive: 'text' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { deepDiveItem } = await import('./client')
+    await expect(deepDiveItem('a b')).resolves.toMatchObject({ deep_dive: 'text' })
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(String(url)).toMatch(/\/api\/v1\/items\/a%20b\/deep-dive$/)
+    expect(init.method).toBe('POST')
+  })
+})

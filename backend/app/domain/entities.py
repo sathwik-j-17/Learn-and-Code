@@ -98,6 +98,13 @@ class ExplanationResult:
     model: str
     prompt_version: str
     usage: LlmUsage | None = None
+    # summary/v4 (layered card). The v3 prose fields above stay empty for v4 results.
+    kind: str = ""
+    key_points: list[str] = field(default_factory=list)
+    use_it_if: str = ""
+    facts: dict[str, str] = field(default_factory=dict)
+    level: str = ""
+    tags: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -143,6 +150,12 @@ class RankedDiscovery:
     input_tokens: int = 0
     output_tokens: int = 0
     cost_usd: float = 0.0
+    kind: str = ""
+    key_points: list[str] = field(default_factory=list)
+    use_it_if: str = ""
+    facts: dict[str, str] = field(default_factory=dict)
+    level: str = ""
+    tags: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -154,6 +167,10 @@ class FeedItem:
     snippet: str
     section: str
     kind: str = "news"
+    # Tier 0 of the card, from rules only (see app/domain/card.py).
+    tldr: str = ""
+    read_minutes: int = 1
+    card_tags: list[str] = field(default_factory=list)
 
 
 @dataclass

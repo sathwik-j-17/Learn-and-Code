@@ -8,6 +8,7 @@ from app.api.v1.schemas import (
     ChatRequest,
     ChatResponse,
     ChatSourceOut,
+    DeepDiveResponse,
     DiscoveryOut,
     FeedItemOut,
     FeedResponse,
@@ -25,7 +26,12 @@ from app.api.v1.schemas import (
     UsageResponse,
 )
 from app.application.chat import ChatGenerationError, ChatOutcome
-from app.application.dto import ItemNotFoundError, SummaryBusyError, SummaryGenerationError
+from app.application.dto import (
+    ItemNotFoundError,
+    SummaryBusyError,
+    SummaryGenerationError,
+    SummaryNotReadyError,
+)
 from app.application.list_feed import to_feed_item
 from app.core.container import AppContainer, IngestAlreadyRunningError
 from app.core.scheduler import next_run_time
@@ -97,6 +103,9 @@ def _feed_item_out(item: FeedItem) -> FeedItemOut:
         extra=raw.extra,
         rank_score=item.rank_score,
         summary_status=raw.summary_status.value,
+        tldr=item.tldr,
+        read_minutes=item.read_minutes,
+        card_tags=item.card_tags,
     )
 
 
@@ -126,6 +135,12 @@ def _discovery_out(item: RankedDiscovery) -> DiscoveryOut:
         input_tokens=item.input_tokens,
         output_tokens=item.output_tokens,
         cost_usd=item.cost_usd,
+        kind=item.kind,
+        key_points=item.key_points,
+        use_it_if=item.use_it_if,
+        facts=item.facts,
+        level=item.level,
+        tags=item.tags,
     )
 
 
@@ -301,6 +316,39 @@ async def summarize_item(item_id: str, request: Request) -> SummarizeResponse:
         cached=outcome.cached,
         summary=_discovery_out(outcome.discovery),
     )
+
+
+@router.post("/api/v1/items/{item_id}/deep-dive", response_model=DeepDiveResponse)
+async def deep_dive_item(item_id: str, request: Request) -> DeepDiveResponse:
+    """Tier 2 of the card: the longer explanation, generated only when asked and cached on
+    the summary. The item must be summarised first (409 otherwise)."""
+    container = _container(request)
+    use_case = container.deep_dive_item()
+    try:
+        done = await use_case.cached(item_id)
+        if done is not None:
+            return DeepDiveResponse(item_id=item_id, cached=True, deep_dive=done.deep_dive)
+        _enforce_limit(container.summary_limiter, request, "deep dive")
+        text, cached = await use_case.execute(item_id)
+    except ItemNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Item not found") from exc
+    except SummaryNotReadyError as exc:
+        raise HTTPException(
+            status_code=409, detail="Open the summary first, then ask to go deeper."
+        ) from exc
+    except LlmBudgetExceededError as exc:
+        raise _budget_exhausted(exc) from exc
+    except SummaryBusyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="The AI summarizer is busy right now. Retrying shortly.",
+            headers={"Retry-After": str(exc.retry_after)},
+        ) from exc
+    except SummaryGenerationError as exc:
+        raise HTTPException(
+            status_code=502, detail="The deep dive failed. Try again shortly."
+        ) from exc
+    return DeepDiveResponse(item_id=item_id, cached=cached, deep_dive=text)
 
 
 @router.post("/api/v1/items/{item_id}/chat", response_model=ChatResponse)

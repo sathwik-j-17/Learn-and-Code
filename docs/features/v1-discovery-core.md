@@ -49,14 +49,19 @@ Read:
 
 ### 3.3 Summary schema (required fields)
 
-- title, summary_30s, problem, how_it_works, why_it_matters, who_should_care
-- category, deep_dive, uncertainty_notes
-- relevance_score, model, prompt_version
-- source_links
+Layered card (prompt `summary/v4`):
+
+- title, summary_30s (the TL;DR), kind, key_points (3), use_it_if, facts, level, tags
+- uncertainty_notes (the model's "not stated"), category (from the type), relevance_score
+- model, prompt_version, source_links
+- deep_dive: empty until the reader presses **Go deeper** (`POST /api/v1/items/{id}/deep-dive`, prompt `deep_dive/v1`)
+- problem, how_it_works, why_it_matters, who_should_care: v3 only, empty for v4 results
+
+Facts the item's own data proves (stars, upvotes, authors, code link...) are added by the app and win over what the model wrote.
 
 ### 3.4 Feed UX
 
-- Scannable raw cards: title, source, age, popularity, extractive snippet, "Summary ready" badge
+- Scannable cards: type, source, age, popularity, read time, a one-line TL;DR and up to 3 tags, all from rules (no AI call). The "Summary ready" badge is gone; **Expand** opens the summary.
 - Type chips instead of tabs: All (news, papers, repos, discussions), Papers, Models (the Hub radar: trending HF repos), Repos, News. `GET /api/v1/feed?kind=` filters by type.
 - One search-or-ask box in a sticky header; an Ask AI panel on the right (library scope, or the opened post with a Summary | Ask AI tab bar), a bottom sheet on phones
 - Detail: loading state → progressive sections → "Ask AI about this post" → original source link
@@ -70,6 +75,7 @@ Read:
 | GET | `/api/v1/feed?section=news\|hub&limit=` | Ranked raw items (no LLM) |
 | GET | `/api/v1/items/{id}` | Raw item + cached summary if any (never generates) |
 | POST | `/api/v1/items/{id}/summarize` | Generate once and cache; returns `cached` flag |
+| POST | `/api/v1/items/{id}/deep-dive` | Longer text, generated only on request and cached on the summary (409 until summarised) |
 | POST | `/api/v1/items/{id}/chat` | Chat with this post (`{messages:[...]}`), rate-limited |
 | GET | `/api/v1/discoveries/{id}` | Cached summary by its own id (compat) |
 | POST | `/api/v1/pipeline/run` | Ingest now; `X-Pipeline-Token` when `PIPELINE_TOKEN` is set |

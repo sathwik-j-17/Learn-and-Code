@@ -1,6 +1,7 @@
 import type {
   ChatMessage,
   ChatResponse,
+  DeepDiveResponse,
   FeedFilter,
   FeedResponse,
   ItemDetail,
@@ -90,6 +91,13 @@ export function fetchItem(id: string): Promise<ItemDetail> {
 /** Generates the summary on first open; later calls return the cached one. */
 export function summarizeItem(id: string): Promise<SummarizeResponse> {
   return request<SummarizeResponse>(`/api/v1/items/${encodeURIComponent(id)}/summarize`, {
+    method: 'POST',
+  })
+}
+
+/** Tier 2: the longer explanation, written only when asked (needs an existing summary). */
+export function deepDiveItem(id: string): Promise<DeepDiveResponse> {
+  return request<DeepDiveResponse>(`/api/v1/items/${encodeURIComponent(id)}/deep-dive`, {
     method: 'POST',
   })
 }

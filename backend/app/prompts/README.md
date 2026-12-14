@@ -7,7 +7,9 @@ Python.
 prompts/
   registry.py        # loader: get_prompt("chat").render(title=..., article=...)
   chat/v1.md         # "Ask this post" research / Q&A assistant (+ follow-up questions)
-  summary/v3.md      # plain-language explainer card (JSON output)
+  summary/v4.md      # layered, type-aware card: TL;DR, key points, use-it-if, facts (JSON output)
+  summary/v3.md      # the earlier seven-section card (kept as history)
+  deep_dive/v1.md    # "go deeper" text, written only when the reader asks (plain text)
 ```
 
 ## File format
@@ -37,8 +39,11 @@ User message text.
    highest version automatically; the old file stays as history and for diffing.
 2. **summary**: `PROMPT_VERSION` follows the file version and is part of the summary cache
    key, so a new version regenerates each summary lazily the next time someone opens it.
-   Only bump it when the wording or schema really changes.
-3. **chat** is not cached, so a new version takes effect on deploy.
+   Only bump it when the wording or schema really changes. The type template (which fact
+   labels to ask for per paper, model, repo, news or discussion item) lives in
+   `app/domain/card.py` and is passed in as prompt variables.
+3. **deep_dive** is generated on request and stored on the cached summary, so it is written
+   at most once per summary. **chat** is not cached, so a new version takes effect on deploy.
 4. `tests/test_prompts.py` loads every version of every prompt and checks the variables.
 
 ## Why the chat prompt looks the way it does

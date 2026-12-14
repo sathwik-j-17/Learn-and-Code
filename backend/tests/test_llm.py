@@ -89,6 +89,49 @@ async def test_explain_parses_json_and_records_cost():
     assert snap["by_model"][0]["operation"] == "summary"
 
 
+V4_JSON = {
+    "tldr": "A 4B model that summarises long papers cheaply.",
+    "key_points": ["One.", "Two.", "Three.", "Four.", "Five.", "Six."],
+    "use_it_if": "You read many papers on a small GPU.",
+    "facts": {"Size": "4B", "Best result": "unknown", "Licence": " "},
+    "level": "Advanced",
+    "tags": ["Summarisation", "small models", "papers", "extra"],
+    "not_stated": "Benchmarks.",
+}
+
+
+@pytest.mark.asyncio
+async def test_explain_parses_the_v4_layered_card():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update(json.loads(request.content))
+        return _completion(json.dumps(V4_JSON))
+
+    result = await _client(handler).explain(ITEM)
+    assert result.summary_30s.startswith("A 4B model")
+    assert result.kind == "paper"
+    assert result.key_points == ["One.", "Two.", "Three.", "Four.", "Five."]
+    assert result.use_it_if.startswith("You read")
+    assert result.facts == {"Size": "4B"}  # empty and "unknown" values are dropped
+    assert result.level == "advanced"
+    assert result.tags == ["summarisation", "small models", "papers"]
+    assert result.uncertainty_notes == "Benchmarks."
+    assert result.category == Category.RESEARCH  # derived from the type, not asked of the model
+    assert result.problem == "" and result.why_it_matters == ""
+    user_message = seen["messages"][1]["content"]
+    assert "We present a 4B model" in user_message and "Known facts" in user_message
+
+
+@pytest.mark.asyncio
+async def test_explain_rejects_json_without_a_tldr():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return _completion(json.dumps({"key_points": ["a"]}))
+
+    with pytest.raises(ValueError):
+        await _client(handler).explain(ITEM)
+
+
 @pytest.mark.asyncio
 async def test_gpt_oss_gets_low_reasoning_effort():
     seen = {}

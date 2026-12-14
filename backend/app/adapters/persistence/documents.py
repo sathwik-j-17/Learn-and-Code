@@ -77,6 +77,12 @@ class DiscoveryDocument(Document):
     input_tokens: int = 0
     output_tokens: int = 0
     cost_usd: float = 0.0
+    kind: str = ""
+    key_points: list[str] = Field(default_factory=list)
+    use_it_if: str = ""
+    facts: dict[str, str] = Field(default_factory=dict)
+    level: str = ""
+    tags: list[str] = Field(default_factory=list)
 
     class Settings:
         name = "discoveries"

@@ -164,6 +164,12 @@ class MongoDiscoveryRepository:
     async def exists_for_raw_item(self, raw_item_id: str) -> bool:
         return await self.get_by_raw_item(raw_item_id) is not None
 
+    async def set_deep_dive(self, discovery_id: str, text: str) -> None:
+        doc = await self._get_doc(discovery_id)
+        if doc is not None:
+            doc.deep_dive = text
+            await doc.save()
+
     async def _get_doc(self, discovery_id: str) -> DiscoveryDocument | None:
         try:
             object_id = PydanticObjectId(discovery_id)

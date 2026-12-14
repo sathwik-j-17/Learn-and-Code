@@ -56,7 +56,8 @@ async def test_summarize_generates_once_then_caches(client: AsyncClient, contain
     body = first.json()
     assert body["cached"] is False
     assert body["summary"]["summary_30s"]
-    assert body["summary"]["why_it_matters"]
+    assert len(body["summary"]["key_points"]) == 3
+    assert body["summary"]["use_it_if"] and body["summary"]["kind"]
     assert container.llm.explain_calls == 1
 
     second = await client.post(f"/api/v1/items/{item_id}/summarize")
@@ -137,3 +138,36 @@ async def test_summarize_rate_limit_is_503_with_retry_after_and_item_stays_usabl
     ok = await client.post(f"/api/v1/items/{item_id}/summarize")
     assert ok.status_code == 200
     assert ok.json()["summary"]["summary_30s"]
+
+
+@pytest.mark.asyncio
+async def test_feed_cards_carry_tier_zero_fields(client: AsyncClient):
+    await client.post("/api/v1/pipeline/run")
+    items = (await client.get("/api/v1/feed")).json()["items"]
+    assert items
+    for item in items:
+        assert item["read_minutes"] >= 1
+        assert len(item["card_tags"]) <= 3
+        assert len(item["tldr"].split()) <= 26
+
+
+@pytest.mark.asyncio
+async def test_deep_dive_endpoint(client: AsyncClient, container):
+    await client.post("/api/v1/pipeline/run")
+    item_id = (await client.get("/api/v1/feed")).json()["items"][0]["id"]
+
+    early = await client.post(f"/api/v1/items/{item_id}/deep-dive")
+    assert early.status_code == 409  # no summary yet
+
+    await client.post(f"/api/v1/items/{item_id}/summarize")
+    first = await client.post(f"/api/v1/items/{item_id}/deep-dive")
+    assert first.status_code == 200
+    assert first.json()["cached"] is False and first.json()["deep_dive"]
+    second = await client.post(f"/api/v1/items/{item_id}/deep-dive")
+    assert second.json()["cached"] is True
+    assert second.json()["deep_dive"] == first.json()["deep_dive"]
+    assert container.llm.chat_calls == 1
+
+    detail = (await client.get(f"/api/v1/items/{item_id}")).json()
+    assert detail["summary"]["deep_dive"] == first.json()["deep_dive"]
+    assert (await client.post("/api/v1/items/nope/deep-dive")).status_code == 404

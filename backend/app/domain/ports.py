@@ -95,6 +95,10 @@ class DiscoveryRepository(Protocol):
     async def exists_for_raw_item(self, raw_item_id: str) -> bool:
         ...
 
+    async def set_deep_dive(self, discovery_id: str, text: str) -> None:
+        """Store the on-request deep dive on an existing summary."""
+        ...
+
 
 class Ranker(Protocol):
     """Scores raw items with cheap signals (no LLM)."""

@@ -10,6 +10,7 @@ import httpx
 
 from app.adapters.llm.prompts import PROMPT_VERSION, build_summary_prompt, item_text
 from app.adapters.llm.usage import UsageTracker, estimate_cost
+from app.domain.card import known_facts
 from app.domain.entities import (
     ChatMessage,
     ChatReply,
@@ -18,7 +19,7 @@ from app.domain.entities import (
     LlmUsage,
     RawItemRecord,
 )
-from app.domain.enums import Category
+from app.domain.enums import Category, ItemKind, kind_for
 from app.domain.errors import LlmRateLimitedError
 
 logger = logging.getLogger(__name__)
@@ -90,7 +91,15 @@ class OpenAICompatibleLlmClient:
         )
 
     async def explain(self, item: CollectedItem | RawItemRecord) -> ExplanationResult:
-        prompt = build_summary_prompt(item.title, item.url, item.source_name, item_text(item))
+        kind = kind_for(item.source_type)
+        prompt = build_summary_prompt(
+            item.title,
+            item.url,
+            item.source_name,
+            item_text(item),
+            kind=kind,
+            known=known_facts(item, kind),  # type: ignore[arg-type]
+        )
         payload: dict[str, Any] = {
             "model": self.model,
             "temperature": 0.2,
@@ -103,7 +112,7 @@ class OpenAICompatibleLlmClient:
         }
         content, usage = await self._complete(payload, operation="summary")
         parsed = parse_json_object(content)
-        result = self._to_result(parsed, model=self.model)
+        result = self._to_result(parsed, model=self.model, kind=kind, title=item.title)
         result.usage = usage
         return result
 
@@ -182,8 +191,14 @@ class OpenAICompatibleLlmClient:
         self._usage.record(usage, ok=True)
         return content, usage
 
-    def _to_result(self, parsed: dict[str, Any], model: str) -> ExplanationResult:
-        category_raw = str(parsed.get("category", "Other"))
+    def _to_result(
+        self,
+        parsed: dict[str, Any],
+        model: str,
+        kind: ItemKind = ItemKind.NEWS,
+        title: str = "",
+    ) -> ExplanationResult:
+        category_raw = str(parsed.get("category") or _CATEGORY_BY_KIND[kind])
         try:
             category = Category(category_raw)
         except ValueError:
@@ -195,19 +210,28 @@ class OpenAICompatibleLlmClient:
             relevance = 0.5
         relevance = max(0.0, min(1.0, relevance))
 
+        level = str(parsed.get("level", "")).strip().lower()
         return ExplanationResult(
-            title=str(parsed.get("title", "")).strip() or "Untitled",
-            summary_30s=str(parsed.get("summary_30s", "")).strip(),
+            title=str(parsed.get("title", "")).strip() or title or "Untitled",
+            summary_30s=_tldr(parsed),
             problem=str(parsed.get("problem", "")).strip(),
             how_it_works=str(parsed.get("how_it_works", "")).strip(),
             why_it_matters=str(parsed.get("why_it_matters", "")).strip(),
             who_should_care=str(parsed.get("who_should_care", "")).strip(),
             category=category,
             deep_dive=str(parsed.get("deep_dive", "")).strip(),
-            uncertainty_notes=str(parsed.get("uncertainty_notes", "")).strip(),
+            uncertainty_notes=str(
+                parsed.get("not_stated", parsed.get("uncertainty_notes", ""))
+            ).strip(),
             relevance_score=relevance,
             model=model,
             prompt_version=PROMPT_VERSION,
+            kind=kind.value,
+            key_points=_string_list(parsed.get("key_points"), limit=5),
+            use_it_if=str(parsed.get("use_it_if", "")).strip(),
+            facts=_facts(parsed.get("facts")),
+            level=level if level in _LEVELS else "",
+            tags=[t.lower() for t in _string_list(parsed.get("tags"), limit=3)],
         )
 
 
@@ -223,9 +247,42 @@ def parse_json_object(content: str) -> dict[str, Any]:
         parsed = json.loads(text[start : end + 1])
     if not isinstance(parsed, dict):
         raise ValueError("LLM did not return a JSON object")
-    if not str(parsed.get("summary_30s", "")).strip():
-        raise ValueError("LLM JSON is missing summary_30s")
+    if not _tldr(parsed):
+        raise ValueError("LLM JSON is missing tldr")
     return parsed
+
+
+_LEVELS = {"beginner", "intermediate", "advanced"}
+_CATEGORY_BY_KIND = {
+    ItemKind.PAPER: "Research",
+    ItemKind.MODEL: "Models",
+    ItemKind.REPO: "Developer Tools",
+    ItemKind.NEWS: "Other",
+    ItemKind.DISCUSSION: "Other",
+}
+
+
+def _tldr(parsed: dict[str, Any]) -> str:
+    return str(parsed.get("tldr") or parsed.get("summary_30s") or "").strip()
+
+
+def _string_list(value: Any, limit: int) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [str(v).strip() for v in value if str(v).strip()][:limit]
+
+
+def _facts(value: Any, limit: int = 6) -> dict[str, str]:
+    if not isinstance(value, dict):
+        return {}
+    out: dict[str, str] = {}
+    for key, val in value.items():
+        label, text = str(key).strip(), str(val).strip()
+        if label and text and text.lower() not in {"none", "n/a", "unknown", "not stated"}:
+            out[label[:40]] = text[:300]
+        if len(out) >= limit:
+            break
+    return out
 
 
 def _safe_error(exc: Exception) -> str:
