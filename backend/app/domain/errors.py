@@ -36,3 +36,13 @@ def find_rate_limit(exc: BaseException | None) -> LlmRateLimitedError | None:
 
 class EmbeddingError(RuntimeError):
     """The embedding provider failed or its daily cap is used up. Search falls back to keywords."""
+
+
+class QuotaExceededError(RuntimeError):
+    """A metered free-tier API (Tavily, Semantic Scholar) has used its allowance for the period."""
+
+    def __init__(self, name: str, used: int, cap: int) -> None:
+        super().__init__(f"{name} allowance used up ({used} of {cap})")
+        self.name = name
+        self.used = used
+        self.cap = cap
