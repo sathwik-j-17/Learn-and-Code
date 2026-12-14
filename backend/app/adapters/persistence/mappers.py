@@ -26,6 +26,7 @@ def raw_doc_to_entity(doc: RawItemDocument) -> RawItemRecord:
         tags=list(doc.tags),
         extra=dict(doc.extra),
         full_text=doc.full_text,
+        origin=doc.origin,
     )
 
 

@@ -108,6 +108,7 @@ def _feed_item_out(item: FeedItem) -> FeedItemOut:
         tldr=item.tldr,
         read_minutes=item.read_minutes,
         card_tags=item.card_tags,
+        origin=raw.origin,
     )
 
 

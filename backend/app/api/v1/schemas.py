@@ -30,6 +30,9 @@ class FeedItemOut(BaseModel):
     matched_in: list[str] = Field(default_factory=list)
     # Local search: "keyword", "meaning" (found by meaning only) or "both".
     match_via: str = ""
+    # "collected" (scheduled collection) or "web" (found by a reader's web search; these are
+    # searchable but never appear in the home feed).
+    origin: str = "collected"
 
 
 class FeedResponse(BaseModel):

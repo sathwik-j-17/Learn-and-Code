@@ -44,12 +44,17 @@ class InMemoryRawItemRepository:
         if item is not None:
             item.full_text = full_text
 
+    async def set_origin(self, item_id: str, origin: str) -> None:
+        item = self._items.get(item_id)
+        if item is not None:
+            item.origin = origin
+
     async def get(self, item_id: str) -> RawItemRecord | None:
         return self._items.get(item_id)
 
     async def list_recent(self, limit: int) -> Sequence[RawItemRecord]:
         items = sorted(
-            self._items.values(),
+            (i for i in self._items.values() if i.origin != "web"),
             key=lambda i: i.published_at or i.collected_at,
             reverse=True,
         )

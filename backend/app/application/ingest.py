@@ -99,12 +99,16 @@ def _elapsed_ms(started: float) -> int:
 
 
 async def store_item(
-    raw_items: RawItemRepository, item: CollectedItem
+    raw_items: RawItemRepository, item: CollectedItem, origin: str = "collected"
 ) -> tuple[RawItemRecord, bool]:
     """Dedupe (content hash, then canonical URL) and store one collected item.
 
     Returns (record, created). A duplicate gets its popularity metrics refreshed and the
     stored record is returned. Used by scheduled collection and by live web search.
+
+    ``origin`` is "collected" for scheduled collection and "web" for a reader's web search;
+    web items stay out of the feed. If scheduled collection later finds an item that a web
+    search stored first, the item joins the feed (origin becomes "collected").
     """
     digest = item.content_hash or content_hash(item.url, item.title, item.extracted_content)
     existing = await raw_items.find_by_content_hash(digest)
@@ -113,6 +117,9 @@ async def store_item(
     if existing is not None:
         if item.metrics:
             await raw_items.update_metrics(existing.id, dict(item.metrics))
+        if existing.origin == "web" and origin == "collected":
+            await raw_items.set_origin(existing.id, "collected")
+            existing.origin = "collected"
         return existing, False
     record = await raw_items.save(
         RawItemRecord(
@@ -133,6 +140,7 @@ async def store_item(
             extra=with_keywords(
                 dict(item.extra), item.title, item.extracted_content, item.url, list(item.tags)
             ),
+            origin=origin,
         )
     )
     return record, True

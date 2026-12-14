@@ -23,6 +23,8 @@ class RawItemDocument(Document):
     tags: list[str] = Field(default_factory=list)
     extra: dict[str, str] = Field(default_factory=dict)
     full_text: str = ""
+    # Documents written before this field existed read as "collected".
+    origin: str = "collected"
 
     class Settings:
         name = "raw_items"
