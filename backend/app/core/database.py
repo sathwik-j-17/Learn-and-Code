@@ -5,6 +5,7 @@ from pymongo import AsyncMongoClient
 
 from app.adapters.persistence.documents import (
     DiscoveryDocument,
+    EmbeddingDocument,
     IngestRunDocument,
     LlmDailyUsageDocument,
     RawItemDocument,
@@ -23,6 +24,7 @@ async def init_db(settings: Settings) -> AsyncMongoClient:
             DiscoveryDocument,
             IngestRunDocument,
             LlmDailyUsageDocument,
+            EmbeddingDocument,
         ],
     )
     logger.info("MongoDB initialized db=%s", settings.mongodb_db)
