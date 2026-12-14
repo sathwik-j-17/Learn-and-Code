@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from uuid import uuid4
 
 from app.adapters.collectors import HttpxFetcher, build_collectors
+from app.adapters.embeddings import GeminiEmbedder
 from app.adapters.fetch import HttpArticleFetcher
 from app.adapters.llm import UsageTracker, build_llm_client
 from app.adapters.llm.prompt_guard import GroqPromptGuard
@@ -12,6 +13,7 @@ from app.adapters.llm.prompts import PROMPT_VERSION
 from app.adapters.persistence import (
     InMemoryIngestRunRepository,
     MongoDiscoveryRepository,
+    MongoEmbeddingStore,
     MongoIngestRunRepository,
     MongoRawItemRepository,
     MongoTokenLedger,
@@ -21,6 +23,7 @@ from app.adapters.ratelimit import SlidingWindowRateLimiter
 from app.adapters.search import build_live_sources
 from app.application.chat import ChatWithItem, StudyChat
 from app.application.dto import PipelineRunResult
+from app.application.embeddings import EmbedPending, SemanticSearch, VectorIndex
 from app.application.ingest import RunIngest
 from app.application.list_feed import GetDiscovery, GetItem, ListFeed
 from app.application.locks import KeyedLocks
@@ -33,6 +36,8 @@ from app.domain.ports import (
     ArticleFetcher,
     Collector,
     DiscoveryRepository,
+    Embedder,
+    EmbeddingStore,
     IngestRunRepository,
     LlmClient,
     PromptGuard,
@@ -66,6 +71,11 @@ class AppContainer:
     ingest_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     ingest_runs: IngestRunRepository = field(default_factory=InMemoryIngestRunRepository)
     prompt_guard: PromptGuard | None = None
+    # Meaning-based search: all three are set together, or none (keyword search only).
+    embedder: Embedder | None = None
+    embedding_store: EmbeddingStore | None = None
+    vector_index: VectorIndex | None = None
+    _semantic: SemanticSearch | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self) -> None:
         if self.chat_limiter is None:
@@ -128,6 +138,8 @@ class AppContainer:
                 len(self.collectors),
             )
             result = await self.run_ingest().execute(due=due)
+            if self.embedder is not None:
+                await self.embed_pending().execute()  # never raises
             result.run_id = str(uuid4())
             await self._record_run(trigger, force, started_at, clock, result)
             return result
@@ -217,11 +229,49 @@ class AppContainer:
             top_k=self.settings.study_chat_top_k,
         )
 
+    def embed_pending(self) -> EmbedPending:
+        assert self.embedder and self.embedding_store and self.vector_index
+        return EmbedPending(
+            self.embedding_store,
+            self.embedder,
+            self.vector_index,
+            max_per_run=self.settings.embed_max_per_run,
+            window=self.settings.semantic_index_size,
+        )
+
+    def semantic_search(self) -> SemanticSearch | None:
+        if not (self.embedder and self.vector_index):
+            return None
+        if self._semantic is None:
+            self._semantic = SemanticSearch(
+                self.embedder,
+                self.vector_index,
+                min_similarity=self.settings.semantic_min_similarity,
+            )
+        return self._semantic
+
     def local_search(self) -> LocalSearch:
-        return LocalSearch(raw_items=self.raw_items)
+        return LocalSearch(raw_items=self.raw_items, semantic=self.semantic_search())
 
     def get_discovery(self) -> GetDiscovery:
         return GetDiscovery(discoveries=self.discoveries)
+
+
+def build_embeddings(
+    cfg: Settings,
+) -> tuple[Embedder | None, EmbeddingStore | None, VectorIndex | None]:
+    """Gemini embeddings when a key is set and not switched off; otherwise keyword search."""
+    if not cfg.embeddings_enabled or not cfg.gemini_api_key:
+        return None, None, None
+    embedder = GeminiEmbedder(
+        cfg.gemini_api_key,
+        model=cfg.gemini_embedding_model,
+        base_url=cfg.gemini_embedding_base_url,
+        dimensions=cfg.embedding_dimensions,
+        daily_cap=cfg.embed_daily_cap,
+    )
+    store = MongoEmbeddingStore()
+    return embedder, store, VectorIndex(store, embedder.tag, max_items=cfg.semantic_index_size)
 
 
 def build_prompt_guard(cfg: Settings) -> PromptGuard | None:
@@ -239,7 +289,11 @@ def build_container(settings: Settings | None = None) -> AppContainer:
         host_tokens={"huggingface.co": cfg.hf_token, "api.github.com": cfg.github_token},
     )
     raw_items = MongoRawItemRepository()
+    embedder, embedding_store, vector_index = build_embeddings(cfg)
     return AppContainer(
+        embedder=embedder,
+        embedding_store=embedding_store,
+        vector_index=vector_index,
         settings=cfg,
         live_search=LiveSearch(
             build_live_sources(http, per_source=cfg.web_search_per_source),

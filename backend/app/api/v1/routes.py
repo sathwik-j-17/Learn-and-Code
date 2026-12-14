@@ -266,6 +266,7 @@ async def search(
         out = _feed_item_out(to_feed_item(hit.record, container.ranker.score(hit.record)))
         out.matched = hit.matched
         out.matched_in = hit.matched_in
+        out.match_via = hit.via
         items.append(out)
     parsed = result.query
     return SearchResponse(

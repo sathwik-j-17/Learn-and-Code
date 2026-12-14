@@ -13,6 +13,7 @@ from app.adapters.ranking.composite import (
     CompositeRanker,
 )
 from app.adapters.search.live import LiveSource
+from app.application.embeddings import SemanticSearch
 from app.application.ingest import store_item
 from app.domain.entities import RawItemRecord, utc_now
 from app.domain.enums import kind_for
@@ -28,6 +29,10 @@ def normalize_query(query: str) -> str:
 
 
 CANDIDATE_POOL = 200
+SEMANTIC_K = 20  # nearest-by-meaning items considered
+RRF_K = 60  # reciprocal rank fusion constant
+SEMANTIC_ONLY_MAX = 8  # results that only meaning found, so keywords still lead
+SEMANTIC_WEIGHT = 0.8  # meaning counts a little less than keywords at the same rank
 
 
 @dataclass
@@ -47,8 +52,11 @@ class LocalSearch:
     """Local search: gather candidates (text index plus part-of-a-name matches), then rank
     them in code (see app/domain/relevance.py). Never calls an LLM or an external API."""
 
-    def __init__(self, raw_items: RawItemRepository) -> None:
+    def __init__(
+        self, raw_items: RawItemRepository, semantic: SemanticSearch | None = None
+    ) -> None:
         self._raw_items = raw_items
+        self._semantic = semantic
 
     async def execute(
         self, query: str, limit: int = 20, filters: SearchFilters | None = None
@@ -74,7 +82,41 @@ class LocalSearch:
         }
         tier = {r.id: SOURCE_TIER_WEIGHTS.get(r.source_type.value, 0.5) for r in candidates}
         hits = rank_candidates(parsed, candidates, now=now, engagement=engagement, tier=tier)
+        if self._semantic is not None:
+            hits = await self._with_meaning(parsed.raw, hits, filters, now)
         return LocalSearchResult(parsed, hits[:limit])
+
+    async def _with_meaning(
+        self, query: str, keyword_hits: list[Hit], filters: SearchFilters, now: datetime
+    ) -> list[Hit]:
+        """Reciprocal rank fusion of the keyword order and the nearest-by-meaning order."""
+        assert self._semantic is not None
+        nearest = await self._semantic.nearest(query, SEMANTIC_K)
+        if not nearest:
+            return keyword_hits
+        by_id = {h.record.id: h for h in keyword_hits}
+        fused: dict[str, Hit] = {}
+        for rank, hit in enumerate(keyword_hits):
+            hit.score = 1.0 / (RRF_K + rank + 1)
+            fused[hit.record.id] = hit
+        meaning_only = 0
+        for rank, (item_id, similarity) in enumerate(nearest):
+            share = SEMANTIC_WEIGHT / (RRF_K + rank + 1)
+            if item_id in fused:
+                fused[item_id].score += share
+                fused[item_id].via = "both"
+                fused[item_id].similarity = similarity
+                continue
+            if meaning_only >= SEMANTIC_ONLY_MAX:
+                continue
+            record = by_id.get(item_id) or await self._raw_items.get(item_id)
+            if record is None or not _passes(record, filters, now):
+                continue
+            meaning_only += 1
+            fused[item_id] = Hit(
+                record=record, score=share, via="meaning", similarity=similarity
+            )
+        return sorted(fused.values(), key=lambda h: h.score, reverse=True)
 
 
 def _passes(record: RawItemRecord, filters: SearchFilters, now: datetime) -> bool:
