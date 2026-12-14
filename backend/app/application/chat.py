@@ -387,9 +387,14 @@ class StudyChat:
             reply.content, {i.url for i in picked}, max_citation=len(picked)
         )
         reply.content = answer
+        # List only the sources the answer cites. The retriever always hands the model its
+        # best few items, so for a general question (asyncio vs threads) most of them are
+        # unrelated, and showing them as sources would misattribute the answer.
+        cited = {int(n) for n in re.findall(r"\[(\d{1,2})\]", answer)}
         sources = [
             ChatSource(n=n, item_id=i.id, title=i.title, url=i.url, source_name=i.source_name)
             for n, i in enumerate(picked, start=1)
+            if n in cited
         ]
         return ChatOutcome(
             reply=reply,
