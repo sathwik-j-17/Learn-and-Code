@@ -30,7 +30,7 @@ from app.application.list_feed import to_feed_item
 from app.core.container import AppContainer, IngestAlreadyRunningError
 from app.core.scheduler import next_run_time
 from app.domain.entities import ChatMessage, FeedItem, IngestRunRecord, RankedDiscovery, utc_now
-from app.domain.enums import FeedSection
+from app.domain.enums import FeedSection, ItemKind
 from app.domain.errors import LlmBudgetExceededError
 
 router = APIRouter()
@@ -89,6 +89,7 @@ def _feed_item_out(item: FeedItem) -> FeedItemOut:
         source_name=raw.source_name,
         source_type=raw.source_type.value,
         section=item.section,
+        kind=item.kind,
         published_at=raw.published_at,
         collected_at=raw.collected_at,
         metrics=raw.metrics,
@@ -180,18 +181,38 @@ async def get_feed(
     limit: int = Query(default=20, ge=1, le=100),
     section: FeedSection | None = FeedSection.NEWS,
     source_type: str | None = Query(default=None),
+    kind: str | None = Query(
+        default=None,
+        description="Comma-separated: paper, model, repo, news, discussion. "
+        "When given it replaces the section filter.",
+    ),
 ) -> FeedResponse:
-    """Ranked raw items (no LLM). ``section=news`` (default) or ``hub`` (HF Hub radar)."""
+    """Ranked raw items (no LLM). ``section=news`` (default) or ``hub`` (HF Hub radar).
+    ``kind`` filters by type across both sections (the web app's type chips)."""
+    kinds = _parse_kinds(kind)
+    if kinds:
+        section = None
     items = await _container(request).list_feed().execute(
         limit=limit,
         section=section.value if section else None,
         source_type=source_type,
+        kinds=kinds,
     )
     return FeedResponse(
         items=[_feed_item_out(i) for i in items],
         count=len(items),
         section=section.value if section else None,
     )
+
+
+def _parse_kinds(value: str | None) -> set[str]:
+    if not value:
+        return set()
+    wanted = {part.strip().lower() for part in value.split(",") if part.strip()}
+    unknown = wanted - {k.value for k in ItemKind}
+    if unknown:
+        raise HTTPException(status_code=422, detail=f"Unknown kind: {', '.join(sorted(unknown))}")
+    return wanted
 
 
 def _search_items(container: AppContainer, records: list) -> list[FeedItemOut]:

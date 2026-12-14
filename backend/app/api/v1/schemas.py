@@ -13,6 +13,7 @@ class FeedItemOut(BaseModel):
     source_name: str
     source_type: str
     section: str
+    kind: str = "news"  # paper | model | repo | news | discussion
     published_at: datetime | None = None
     collected_at: datetime
     metrics: dict[str, float] = Field(default_factory=dict)

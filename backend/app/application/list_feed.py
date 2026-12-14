@@ -1,7 +1,7 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from app.domain.entities import FeedItem, RankedDiscovery, RawItemRecord
-from app.domain.enums import section_for
+from app.domain.enums import kind_for, section_for
 from app.domain.ports import DiscoveryRepository, Ranker, RawItemRepository
 from app.domain.text import make_snippet
 
@@ -15,6 +15,7 @@ def to_feed_item(raw: RawItemRecord, rank_score: float) -> FeedItem:
         rank_score=rank_score,
         snippet=make_snippet(raw.extracted_content),
         section=section_for(raw.source_type).value,
+        kind=kind_for(raw.source_type).value,
     )
 
 
@@ -71,10 +72,13 @@ class ListFeed:
         limit: int = 20,
         section: str | None = None,
         source_type: str | None = None,
+        kinds: Collection[str] | None = None,
     ) -> Sequence[FeedItem]:
         items = list(await self._raw_items.list_recent(limit=max(limit * 5, FEED_WINDOW)))
         if section:
             items = [i for i in items if section_for(i.source_type).value == section]
+        if kinds:
+            items = [i for i in items if kind_for(i.source_type).value in kinds]
         if source_type:
             items = [i for i in items if i.source_type.value == source_type]
         ranked = diversify(self._ranker.rank(items), limit, self._max_per_source)

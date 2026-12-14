@@ -153,6 +153,7 @@ class FeedItem:
     rank_score: float
     snippet: str
     section: str
+    kind: str = "news"
 
 
 @dataclass

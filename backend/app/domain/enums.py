@@ -37,6 +37,33 @@ HUB_SOURCE_TYPES = frozenset(
 )
 
 
+class ItemKind(str, Enum):
+    """What an item is, for the type filter chips and the card's type label."""
+
+    PAPER = "paper"
+    MODEL = "model"
+    REPO = "repo"
+    NEWS = "news"
+    DISCUSSION = "discussion"
+
+
+_KIND_BY_SOURCE: dict[SourceType, ItemKind] = {
+    SourceType.HF_DAILY_PAPERS: ItemKind.PAPER,
+    SourceType.ARXIV: ItemKind.PAPER,
+    SourceType.HF_MODELS: ItemKind.MODEL,
+    SourceType.HF_DATASETS: ItemKind.MODEL,
+    SourceType.HF_SPACES: ItemKind.MODEL,
+    SourceType.GITHUB_SEARCH: ItemKind.REPO,
+    SourceType.GITHUB_TRENDING: ItemKind.REPO,
+    SourceType.HACKER_NEWS: ItemKind.DISCUSSION,
+}
+
+
+def kind_for(source_type: SourceType) -> ItemKind:
+    """Anything not listed (company and lab blogs) is news."""
+    return _KIND_BY_SOURCE.get(source_type, ItemKind.NEWS)
+
+
 def section_for(source_type: SourceType) -> FeedSection:
     return FeedSection.HUB if source_type in HUB_SOURCE_TYPES else FeedSection.NEWS
 
