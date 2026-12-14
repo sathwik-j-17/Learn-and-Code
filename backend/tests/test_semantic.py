@@ -249,7 +249,9 @@ async def test_a_pipeline_run_embeds_new_items_and_search_still_works_without_an
 async def test_at_most_eight_results_come_from_meaning_alone(container: AppContainer, semantic):
     embedder, store, index = semantic
     for n in range(12):
-        await container.raw_items.save(_item(f"v{n}", f"Notes {n}", "A vector store, with a database."))
+        await container.raw_items.save(
+            _item(f"v{n}", f"Notes {n}", "A vector store, with a database.")
+        )
     await EmbedPending(store, embedder, index).execute()
     search = LocalSearch(container.raw_items, SemanticSearch(embedder, index, min_similarity=0.5))
     result = await search.execute("embedding store", limit=50)
