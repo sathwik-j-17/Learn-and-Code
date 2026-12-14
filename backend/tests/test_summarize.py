@@ -3,7 +3,7 @@ import asyncio
 import pytest
 
 from app.adapters.llm import MockLlmClient
-from app.application.dto import SummaryGenerationError
+from app.application.dto import SummaryGenerationError, SummaryNotReadyError
 from app.core.container import AppContainer
 from app.domain.entities import RawItemRecord, utc_now
 from app.domain.enums import ProcessingStatus, SourceType
@@ -88,5 +88,45 @@ async def test_thin_item_fetches_article_before_summarising(container: AppContai
     container.fetcher = FakeFetcher()
     await container.raw_items.save(_raw(extract=""))
     outcome = await container.summarize_item().execute("r1")
-    assert "Fetched body" in outcome.discovery.deep_dive
+    assert "Fetched body" in " ".join(outcome.discovery.key_points)
     assert outcome.discovery.source_links[0] == "https://arxiv.org/abs/r1"
+
+
+@pytest.mark.asyncio
+async def test_known_facts_override_the_models_facts(container: AppContainer):
+    raw = _raw()
+    raw.metrics = {"upvotes": 9.0}
+    raw.extra = {"authors": "Real Author"}
+    raw.source_type = SourceType.HF_DAILY_PAPERS
+
+    class LyingLlm(MockLlmClient):
+        async def explain(self, item):  # noqa: ANN001, ANN201
+            result = await super().explain(item)
+            result.facts = {"authors": "Invented", "Best result": "93%"}
+            return result
+
+    container.llm = LyingLlm()
+    await container.raw_items.save(raw)
+    outcome = await container.summarize_item().execute("r1")
+    facts = outcome.discovery.facts
+    assert facts["Authors"] == "Real Author" and facts["Upvotes"] == "9"
+    assert facts["Best result"] == "93%"
+    assert "authors" not in facts  # the model's label is replaced, not duplicated
+    assert outcome.discovery.kind == "paper"
+
+
+@pytest.mark.asyncio
+async def test_deep_dive_needs_a_summary_then_is_generated_once(container: AppContainer):
+    await container.raw_items.save(_raw())
+    use_case = container.deep_dive_item()
+    with pytest.raises(SummaryNotReadyError):
+        await use_case.execute("r1")
+    await container.summarize_item().execute("r1")
+    assert await use_case.cached("r1") is None
+
+    text, cached = await use_case.execute("r1")
+    assert not cached and "Abstract about a new LLM" in text
+    again, cached_again = await use_case.execute("r1")
+    assert cached_again and again == text
+    assert container.llm.chat_calls == 1
+    assert (await use_case.cached("r1")).deep_dive == text

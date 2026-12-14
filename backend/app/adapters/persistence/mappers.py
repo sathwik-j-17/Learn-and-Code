@@ -57,6 +57,12 @@ def discovery_doc_to_entity(doc: DiscoveryDocument) -> RankedDiscovery:
         input_tokens=doc.input_tokens,
         output_tokens=doc.output_tokens,
         cost_usd=doc.cost_usd,
+        kind=doc.kind,
+        key_points=list(doc.key_points),
+        use_it_if=doc.use_it_if,
+        facts=dict(doc.facts),
+        level=doc.level,
+        tags=list(doc.tags),
     )
 
 
@@ -90,6 +96,12 @@ def draft_fields(draft: DiscoveryDraft, source_meta: RawItemRecord) -> dict:
         "input_tokens": usage.input_tokens if usage else 0,
         "output_tokens": usage.output_tokens if usage else 0,
         "cost_usd": usage.cost_usd if usage else 0.0,
+        "kind": expl.kind,
+        "key_points": list(expl.key_points),
+        "use_it_if": expl.use_it_if,
+        "facts": dict(expl.facts),
+        "level": expl.level,
+        "tags": list(expl.tags),
     }
 
 

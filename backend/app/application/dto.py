@@ -56,6 +56,10 @@ class SummaryGenerationError(RuntimeError):
     """Raised when every configured LLM provider failed to summarise an item."""
 
 
+class SummaryNotReadyError(LookupError):
+    """A deep dive was requested for an item that has no (current) summary yet."""
+
+
 class SummaryBusyError(SummaryGenerationError):
     """The LLM provider is rate limiting us. Transient: the caller should retry shortly."""
 

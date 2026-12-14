@@ -21,6 +21,10 @@ class FeedItemOut(BaseModel):
     extra: dict[str, str] = Field(default_factory=dict)
     rank_score: float
     summary_status: str
+    # Tier 0 of the card (rules only, no AI): one-line TL;DR, read time, up to 3 tags.
+    tldr: str = ""
+    read_minutes: int = 1
+    card_tags: list[str] = Field(default_factory=list)
 
 
 class FeedResponse(BaseModel):
@@ -74,6 +78,14 @@ class DiscoveryOut(BaseModel):
     input_tokens: int = 0
     output_tokens: int = 0
     cost_usd: float = 0.0
+    # summary/v4 layered card. summary_30s holds the TL;DR; the v3 prose fields
+    # (problem, how_it_works, why_it_matters, who_should_care) are empty for v4.
+    kind: str = ""
+    key_points: list[str] = Field(default_factory=list)
+    use_it_if: str = ""
+    facts: dict[str, str] = Field(default_factory=dict)
+    level: str = ""
+    tags: list[str] = Field(default_factory=list)
 
 
 class ItemDetailOut(BaseModel):
@@ -85,6 +97,14 @@ class SummarizeResponse(BaseModel):
     item_id: str
     cached: bool
     summary: DiscoveryOut
+
+
+class DeepDiveResponse(BaseModel):
+    """The on-request "go deeper" text (tier 2). Cached on the summary once written."""
+
+    item_id: str
+    cached: bool
+    deep_dive: str
 
 
 class ChatMessageIn(BaseModel):
