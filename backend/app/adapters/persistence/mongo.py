@@ -1,3 +1,4 @@
+import re
 from collections.abc import Sequence
 
 from beanie import PydanticObjectId
@@ -116,6 +117,26 @@ class MongoRawItemRepository:
         ]
         rows = await RawItemDocument.aggregate(pipeline).to_list()
         return [raw_doc_to_entity(RawItemDocument.model_validate(row)) for row in rows]
+
+    async def search_partial(self, terms: Sequence[str], limit: int) -> Sequence[RawItemRecord]:
+        patterns = [re.escape(t[:30]) for t in terms if len(t) >= 3][:8]
+        if not patterns:
+            return []
+        rx = "|".join(patterns)
+        docs = (
+            await RawItemDocument.find(
+                {
+                    "$or": [
+                        {"title": {"$regex": rx, "$options": "i"}},
+                        {"tags": {"$regex": rx, "$options": "i"}},
+                    ]
+                }
+            )
+            .sort(-RawItemDocument.collected_at)
+            .limit(limit)
+            .to_list()
+        )
+        return [raw_doc_to_entity(d) for d in docs]
 
     async def _get_doc(self, item_id: str) -> RawItemDocument | None:
         try:

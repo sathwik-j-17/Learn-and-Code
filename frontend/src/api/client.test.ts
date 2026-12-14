@@ -101,3 +101,30 @@ describe('deep dive', () => {
     expect(init.method).toBe('POST')
   })
 })
+
+describe('searchLocal filters', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  async function urlFor(options?: Record<string, unknown>) {
+    vi.resetModules()
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ items: [] }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const { searchLocal } = await import('./client')
+    await searchLocal('how does RAG work?', options)
+    return new URL(fetchMock.mock.calls[0][0] as string, 'http://x.test')
+  }
+
+  it('sends the query, limit and no filters by default', async () => {
+    const url = await urlFor()
+    expect(url.searchParams.get('q')).toBe('how does RAG work?')
+    expect(url.searchParams.get('limit')).toBe('20')
+    expect(url.searchParams.has('kind')).toBe(false)
+    expect(url.searchParams.has('since_days')).toBe(false)
+  })
+
+  it('maps the type chip and the time window to API filters', async () => {
+    const url = await urlFor({ kind: 'news', sinceDays: 7 })
+    expect(url.searchParams.get('kind')).toBe('news,discussion')
+    expect(url.searchParams.get('since_days')).toBe('7')
+  })
+})

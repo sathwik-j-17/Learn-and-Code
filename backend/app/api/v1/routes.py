@@ -18,6 +18,7 @@ from app.api.v1.schemas import (
     LastIngestOut,
     PipelineRunResponse,
     RunsResponse,
+    SearchInterpretationOut,
     SearchResponse,
     SearchSourceOut,
     SourceRunOut,
@@ -33,6 +34,7 @@ from app.application.dto import (
     SummaryNotReadyError,
 )
 from app.application.list_feed import to_feed_item
+from app.application.search import SearchFilters
 from app.core.container import AppContainer, IngestAlreadyRunningError
 from app.core.scheduler import next_run_time
 from app.domain.entities import ChatMessage, FeedItem, IngestRunRecord, RankedDiscovery, utc_now
@@ -239,14 +241,48 @@ async def search(
     request: Request,
     q: str = Query(min_length=2, max_length=200),
     limit: int = Query(default=20, ge=1, le=50),
+    kind: str | None = Query(
+        default=None, description="Comma-separated: paper, model, repo, news, discussion."
+    ),
+    source_type: str | None = Query(default=None, description="Comma-separated source types."),
+    since_days: int | None = Query(
+        default=None, ge=1, le=3650, description="Only posts from the last N days."
+    ),
 ) -> SearchResponse:
-    """Search stored items (Mongo text index over title, keywords, tags and extract).
-    Never calls an external API or an LLM."""
+    """Search stored items. Understands plain questions (filler words are ignored, quoted
+    phrases and "latest" / "best" are honoured), matches parts of names, and orders by
+    relevance, freshness and popularity. Never calls an external API or an LLM."""
     container = _container(request)
     _enforce_limit(container.search_limiter, request, "search")
-    records = await container.local_search().execute(q, limit)
-    items = _search_items(container, records)
-    return SearchResponse(query=q.strip(), items=items, count=len(items))
+    kinds = _parse_kinds(kind)
+    filters = SearchFilters(
+        kinds=frozenset(kinds),
+        source_types=frozenset(s.strip() for s in (source_type or "").split(",") if s.strip()),
+        since_days=since_days,
+    )
+    result = await container.local_search().execute(q, limit, filters)
+    items = []
+    for hit in result.hits:
+        out = _feed_item_out(to_feed_item(hit.record, container.ranker.score(hit.record)))
+        out.matched = hit.matched
+        out.matched_in = hit.matched_in
+        items.append(out)
+    parsed = result.query
+    return SearchResponse(
+        query=q.strip(),
+        items=items,
+        count=len(items),
+        interpreted=SearchInterpretationOut(
+            terms=list(parsed.terms),
+            phrases=list(parsed.phrases),
+            ignored=list(parsed.ignored),
+            recent=parsed.recent,
+            popular=parsed.popular,
+            is_question=parsed.is_question,
+            kinds=sorted(kinds),
+            since_days=since_days,
+        ),
+    )
 
 
 @router.post("/api/v1/search/web", response_model=SearchResponse)

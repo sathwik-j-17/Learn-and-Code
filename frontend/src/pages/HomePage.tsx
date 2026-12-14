@@ -139,17 +139,15 @@ export function HomePage() {
         <Omnibox search={search} onAsk={openAsk} />
       </header>
 
-      {searching ? (
-        <ResultsBar search={search} />
-      ) : (
-        <FilterChips
-          value={filter}
-          onChange={(next) => {
-            setFilter(next)
-            setSelectedId(null)
-          }}
-        />
-      )}
+      <FilterChips
+        value={searching ? search.kind : filter}
+        onChange={(next) => {
+          if (searching) search.setKind(next)
+          else setFilter(next)
+          setSelectedId(null)
+        }}
+      />
+      {searching ? <ResultsBar search={search} onAsk={openAsk} /> : null}
 
       {operator ? (
         <div className="operator" aria-label="Operator tools">
@@ -179,6 +177,7 @@ export function HomePage() {
               selectedId={selectedId}
               onSelect={(id) => openItem(id)}
               onAsk={(id) => openItem(id, 'ask')}
+              highlight={searching ? search.highlights : undefined}
             />
           ) : null}
         </section>

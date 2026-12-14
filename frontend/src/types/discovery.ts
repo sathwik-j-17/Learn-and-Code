@@ -26,6 +26,9 @@ export interface FeedItem {
   tldr: string
   read_minutes: number
   card_tags: string[]
+  /** Local search only: the query words that matched this post, and where. */
+  matched?: string[]
+  matched_in?: Array<'title' | 'tags' | 'text'>
 }
 
 export interface FeedResponse {
@@ -128,7 +131,20 @@ export interface ChatResponse {
   sources?: ChatSource[]
 }
 
+/** How the server understood a search: shown above the results. */
+export interface SearchInterpretation {
+  terms: string[]
+  phrases: string[]
+  ignored: string[]
+  recent: boolean
+  popular: boolean
+  is_question: boolean
+  kinds: string[]
+  since_days: number | null
+}
+
 export interface SearchResponse {
+  interpreted?: SearchInterpretation | null
   query: string
   items: FeedItem[]
   count: number

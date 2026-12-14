@@ -1,4 +1,5 @@
 import type { FeedItem } from '../types/discovery'
+import { Highlight } from './Highlight'
 import { formatMetrics, kindLabel, relativeTime } from './format'
 
 interface Props {
@@ -7,10 +8,12 @@ interface Props {
   onSelect: (id: string) => void
   /** Open the card with the Ask AI tab. */
   onAsk?: (id: string) => void
+  /** Search words to mark in the title and TL;DR. */
+  highlight?: string[]
 }
 
 /** Feed card: type, source, TL;DR and tags from rules (no AI call), cheap metadata. */
-export function DiscoveryCard({ item, selected, onSelect, onAsk }: Props) {
+export function DiscoveryCard({ item, selected, onSelect, onAsk, highlight }: Props) {
   const metrics = formatMetrics(item)
   const when = relativeTime(item.published_at ?? item.collected_at)
   return (
@@ -38,8 +41,20 @@ export function DiscoveryCard({ item, selected, onSelect, onAsk }: Props) {
         ))}
         {item.tldr ? <span className="card__metric">{item.read_minutes} min read</span> : null}
       </header>
-      <h2 className="card__title">{item.title}</h2>
-      {item.tldr ? <p className="card__summary">{item.tldr}</p> : null}
+      <h2 className="card__title">
+        <Highlight text={item.title} words={highlight} />
+      </h2>
+      {item.tldr ? (
+        <p className="card__summary">
+          <Highlight text={item.tldr} words={highlight} />
+        </p>
+      ) : null}
+      {item.matched && item.matched.length > 0 ? (
+        <p className="card__why">
+          Matched {item.matched.join(', ')}
+          {item.matched_in && item.matched_in.length > 0 ? ` in ${item.matched_in.join(', ')}` : ''}
+        </p>
+      ) : null}
       {item.card_tags.length > 0 ? (
         <ul className="card__tags" aria-label="Tags">
           {item.card_tags.map((tag) => (

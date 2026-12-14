@@ -5,11 +5,20 @@ import logging
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 
+from app.adapters.ranking.composite import (
+    PRIMARY_METRICS,
+    SOURCE_TIER_WEIGHTS,
+    CompositeRanker,
+)
 from app.adapters.search.live import LiveSource
 from app.application.ingest import store_item
-from app.domain.entities import RawItemRecord
+from app.domain.entities import RawItemRecord, utc_now
+from app.domain.enums import kind_for
 from app.domain.ports import RawItemRepository
+from app.domain.query import ParsedQuery, parse_query
+from app.domain.relevance import Hit, rank_candidates
 
 logger = logging.getLogger(__name__)
 
@@ -18,15 +27,68 @@ def normalize_query(query: str) -> str:
     return " ".join(query.lower().split())[:200]
 
 
+CANDIDATE_POOL = 200
+
+
+@dataclass
+class SearchFilters:
+    kinds: frozenset[str] = field(default_factory=frozenset)
+    source_types: frozenset[str] = field(default_factory=frozenset)
+    since_days: int | None = None
+
+
+@dataclass
+class LocalSearchResult:
+    query: ParsedQuery
+    hits: list[Hit]
+
+
 class LocalSearch:
+    """Local search: gather candidates (text index plus part-of-a-name matches), then rank
+    them in code (see app/domain/relevance.py). Never calls an LLM or an external API."""
+
     def __init__(self, raw_items: RawItemRepository) -> None:
         self._raw_items = raw_items
 
-    async def execute(self, query: str, limit: int = 20) -> list[RawItemRecord]:
-        q = normalize_query(query)
-        if len(q) < 2:
-            return []
-        return list(await self._raw_items.search(q, limit))
+    async def execute(
+        self, query: str, limit: int = 20, filters: SearchFilters | None = None
+    ) -> LocalSearchResult:
+        parsed = parse_query(query)
+        filters = filters or SearchFilters()
+        if parsed.is_empty:
+            return LocalSearchResult(parsed, [])
+        pool: dict[str, RawItemRecord] = {}
+        text = parsed.search_text
+        if text:
+            for record in await self._raw_items.search(text, CANDIDATE_POOL):
+                pool[record.id] = record
+        partial_terms = [t for t in text.split() if len(t) >= 3]
+        for record in await self._raw_items.search_partial(partial_terms, CANDIDATE_POOL):
+            pool.setdefault(record.id, record)
+
+        now = utc_now()
+        candidates = [r for r in pool.values() if _passes(r, filters, now)]
+        engagement = {
+            r.id: CompositeRanker.engagement(r.metrics, PRIMARY_METRICS.get(r.source_type.value))
+            for r in candidates
+        }
+        tier = {r.id: SOURCE_TIER_WEIGHTS.get(r.source_type.value, 0.5) for r in candidates}
+        hits = rank_candidates(parsed, candidates, now=now, engagement=engagement, tier=tier)
+        return LocalSearchResult(parsed, hits[:limit])
+
+
+def _passes(record: RawItemRecord, filters: SearchFilters, now: datetime) -> bool:
+    if filters.kinds and kind_for(record.source_type).value not in filters.kinds:
+        return False
+    if filters.source_types and record.source_type.value not in filters.source_types:
+        return False
+    if filters.since_days is not None:
+        when = record.published_at or record.collected_at
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        if now - when > timedelta(days=filters.since_days):
+            return False
+    return True
 
 
 @dataclass

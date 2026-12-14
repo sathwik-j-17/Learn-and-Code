@@ -6,9 +6,11 @@ interface Props {
   selectedId: string | null
   onSelect: (id: string) => void
   onAsk?: (id: string) => void
+  /** Search words to mark in titles and TL;DRs. */
+  highlight?: string[]
 }
 
-export function Feed({ items, selectedId, onSelect, onAsk }: Props) {
+export function Feed({ items, selectedId, onSelect, onAsk, highlight }: Props) {
   if (items.length === 0) {
     return (
       <div className="empty">
@@ -27,6 +29,7 @@ export function Feed({ items, selectedId, onSelect, onAsk }: Props) {
           selected={item.id === selectedId}
           onSelect={onSelect}
           onAsk={onAsk}
+          highlight={highlight}
         />
       ))}
     </div>
