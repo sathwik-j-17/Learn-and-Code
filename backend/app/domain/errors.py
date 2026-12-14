@@ -13,6 +13,16 @@ class LlmRateLimitedError(RuntimeError):
         self.retry_after = retry_after
 
 
+class LlmBudgetExceededError(RuntimeError):
+    """The app's own daily LLM token cap (LLM_DAILY_TOKEN_CAP) is used up until resets_at."""
+
+    def __init__(self, resets_at, used: int = 0, cap: int = 0) -> None:  # noqa: ANN001
+        super().__init__(f"daily LLM token cap reached ({used}/{cap})")
+        self.resets_at = resets_at
+        self.used = used
+        self.cap = cap
+
+
 def find_rate_limit(exc: BaseException | None) -> LlmRateLimitedError | None:
     """Return the rate-limit error in `exc`'s cause chain, if any (fallbacks wrap errors)."""
     seen: set[int] = set()

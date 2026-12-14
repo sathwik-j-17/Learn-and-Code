@@ -71,7 +71,8 @@ class MockLlmClient:
         """Offline stand-in: echo the best-matching article sentence, never refuse."""
         self.chat_calls += 1
         question = next((m.content for m in reversed(messages) if m.role == "user"), "")
-        article = system_prompt.split("<article>", 1)[-1].split("</article>", 1)[0]
+        marker = "article" if "<article>" in system_prompt else "sources"
+        article = system_prompt.split(f"<{marker}>", 1)[-1].split(f"</{marker}>", 1)[0]
         sentences = [s.strip() for s in article.replace("\n", " ").split(". ") if s.strip()]
         q_tokens = {t for t in tokenize(question) if len(t) > 2}
         best, best_score = "", 0
@@ -80,8 +81,9 @@ class MockLlmClient:
             if score > best_score:
                 best, best_score = sentence, score
         if best_score == 0:
+            label = "Beyond the article:" if marker == "article" else "General knowledge:"
             content = (
-                "Beyond the article: a general-knowledge answer would go here. "
+                f"{label} a general-knowledge answer would go here. "
                 "(mock reply, no LLM configured)"
             )
         else:

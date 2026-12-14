@@ -77,13 +77,30 @@ class ChatRequest(BaseModel):
     messages: list[ChatMessageIn] = Field(min_length=1, max_length=20)
 
 
-class ChatResponse(BaseModel):
+class StudyChatRequest(ChatRequest):
+    """Unified chat: with item_id it is the post chat, without it the library chat."""
+
+    item_id: str | None = Field(default=None, max_length=64)
+
+
+class ChatSourceOut(BaseModel):
+    n: int
     item_id: str
+    title: str
+    url: str
+    source_name: str
+
+
+class ChatResponse(BaseModel):
+    item_id: str | None = None
     reply: ChatMessageIn
     model: str
     context_chunks: int
     # 0-3 post-specific questions the reader may ask next (generated with the answer).
     follow_ups: list[str] = Field(default_factory=list)
+    scope: str = "in"  # "in" | "out" (off-topic, redirected) | "unsafe" (declined)
+    mode: str = "post"  # "post" | "library"
+    sources: list[ChatSourceOut] = Field(default_factory=list)
 
 
 class SourceRunOut(BaseModel):

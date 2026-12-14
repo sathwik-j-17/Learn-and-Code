@@ -171,7 +171,9 @@ def test_factory_builds_hf_primary_with_groq_fallback():
         use_mock_llm=False, llm_provider="hf_router", hf_token="hf_x", llm_fallback_provider="none"
     )
     single = build_llm_client(only_hf)
-    assert isinstance(single, OpenAICompatibleLlmClient)
+    # Always wrapped in the router (even one provider) so the daily token cap applies.
+    assert isinstance(single, FallbackLlmClient)
+    assert single.chain == ["hf_router:google/gemma-3-4b-it"]
     assert single.name == "hf_router"
 
 

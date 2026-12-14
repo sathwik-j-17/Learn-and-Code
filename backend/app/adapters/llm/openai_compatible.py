@@ -53,6 +53,7 @@ class OpenAICompatibleLlmClient:
         usage: UsageTracker | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        send_reasoning_effort: bool = True,
     ) -> None:
         self.name = name
         self.model = model
@@ -68,6 +69,7 @@ class OpenAICompatibleLlmClient:
         self._sleep = sleep
         self._usage = usage or UsageTracker()
         self._transport = transport
+        self._send_reasoning_effort = send_reasoning_effort
 
     @classmethod
     def from_settings(cls, settings, usage: UsageTracker | None = None):  # noqa: ANN001, ANN206
@@ -119,7 +121,7 @@ class OpenAICompatibleLlmClient:
     async def _complete(self, payload: dict[str, Any], operation: str) -> tuple[str, LlmUsage]:
         if not self._api_key:
             raise RuntimeError(f"No API key configured for LLM provider {self.name}")
-        if self.model.startswith("openai/gpt-oss"):
+        if self._send_reasoning_effort and self.model.startswith("openai/gpt-oss"):
             # Reasoning models: keep hidden reasoning short so answers stay cheap and fast.
             payload["reasoning_effort"] = "low"
         headers = {

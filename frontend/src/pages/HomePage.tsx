@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ApiError, fetchFeed, runPipeline } from '../api/client'
+import { ChatPane } from '../components/ChatPane'
 import { DiscoveryDetail } from '../components/DiscoveryDetail'
 import { Feed } from '../components/Feed'
 import type { FeedItem, FeedSection } from '../types/discovery'
 
-const SECTIONS: Array<{ id: FeedSection; label: string }> = [
+type View = FeedSection | 'study'
+
+const SECTIONS: Array<{ id: View; label: string }> = [
   { id: 'news', label: 'Today in AI' },
   { id: 'hub', label: 'Hub radar' },
+  { id: 'study', label: 'Study chat' },
 ]
 
 export function HomePage() {
-  const [section, setSection] = useState<FeedSection>('news')
+  const [view, setView] = useState<View>('news')
+  const section: FeedSection = view === 'study' ? 'news' : view
   const [items, setItems] = useState<FeedItem[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -102,10 +107,10 @@ export function HomePage() {
           <button
             key={s.id}
             type="button"
-            className={`tabs__tab ${section === s.id ? 'tabs__tab--active' : ''}`}
-            aria-pressed={section === s.id}
+            className={`tabs__tab ${view === s.id ? 'tabs__tab--active' : ''}`}
+            aria-pressed={view === s.id}
             onClick={() => {
-              setSection(s.id)
+              setView(s.id)
               setSelectedId(null)
             }}
           >
@@ -114,20 +119,26 @@ export function HomePage() {
         ))}
       </nav>
 
-      <main className="layout">
-        <section className="layout__feed">
-          {loading ? <p className="muted">Loading feed…</p> : null}
-          {!loading ? (
-            <Feed items={items} selectedId={selectedId} onSelect={setSelectedId} />
-          ) : null}
-        </section>
-        <DiscoveryDetail
-          key={selected?.id ?? 'none'}
-          item={selected}
-          onClose={() => setSelectedId(null)}
-          onSummaryReady={markSummaryReady}
-        />
-      </main>
+      {view === 'study' ? (
+        <main className="study">
+          <ChatPane />
+        </main>
+      ) : (
+        <main className="layout">
+          <section className="layout__feed">
+            {loading ? <p className="muted">Loading feed…</p> : null}
+            {!loading ? (
+              <Feed items={items} selectedId={selectedId} onSelect={setSelectedId} />
+            ) : null}
+          </section>
+          <DiscoveryDetail
+            key={selected?.id ?? 'none'}
+            item={selected}
+            onClose={() => setSelectedId(null)}
+            onSummaryReady={markSummaryReady}
+          />
+        </main>
+      )}
     </div>
   )
 }

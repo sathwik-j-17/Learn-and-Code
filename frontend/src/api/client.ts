@@ -78,6 +78,14 @@ export function chatWithItem(id: string, messages: ChatMessage[]): Promise<ChatR
   })
 }
 
+/** Study chat (library scope): any AI / ML / data / programming question, cited sources. */
+export function studyChat(messages: ChatMessage[]): Promise<ChatResponse> {
+  return request<ChatResponse>('/api/v1/chat', {
+    method: 'POST',
+    body: JSON.stringify({ messages }),
+  })
+}
+
 export function runPipeline(): Promise<PipelineRunResponse> {
   return request<PipelineRunResponse>('/api/v1/pipeline/run', { method: 'POST' })
 }
