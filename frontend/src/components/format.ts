@@ -37,3 +37,15 @@ export function relativeTime(iso: string | null, now: Date = new Date()): string
   const days = Math.round(hours / 24)
   return days === 1 ? '1 day ago' : `${days} days ago`
 }
+
+const KIND_LABELS: Record<string, string> = {
+  paper: 'Paper',
+  model: 'Model',
+  repo: 'Repo',
+  news: 'News',
+  discussion: 'Discussion',
+}
+
+export function kindLabel(kind: string): string {
+  return KIND_LABELS[kind] ?? ''
+}

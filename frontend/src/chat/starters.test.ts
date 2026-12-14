@@ -19,6 +19,9 @@ function item(id: string, title: string, extra: Record<string, string> = {}, tag
     extra,
     rank_score: 0,
     summary_status: 'none',
+    tldr: '',
+    read_minutes: 1,
+    card_tags: [],
   }
 }
 

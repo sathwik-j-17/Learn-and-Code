@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { DiscoveryCard } from './DiscoveryCard'
@@ -8,6 +8,7 @@ export const sampleItem: FeedItem = {
   id: '1',
   title: 'acme/agent-harness',
   snippet: 'A toolkit for managing agent prompts and evaluations.',
+  tldr: 'A toolkit for managing agent prompts.',
   url: 'https://github.com/acme/agent-harness',
   source_name: 'GitHub',
   source_type: 'github_search',
@@ -20,23 +21,27 @@ export const sampleItem: FeedItem = {
   extra: {},
   rank_score: 0.7,
   summary_status: 'none',
+  read_minutes: 2,
+  card_tags: ['agents', 'evals'],
 }
 
 describe('DiscoveryCard', () => {
-  it('renders the raw card and handles selection', async () => {
+  it('renders the type, source, TL;DR, read time and tags, and handles selection', async () => {
     const user = userEvent.setup()
     const onSelect = vi.fn()
     render(<DiscoveryCard item={sampleItem} selected={false} onSelect={onSelect} />)
 
     expect(screen.getByText('acme/agent-harness')).toBeInTheDocument()
-    expect(screen.getByText(/managing agent prompts/)).toBeInTheDocument()
+    expect(screen.getByText('Repo')).toBeInTheDocument()
+    expect(screen.getByText('A toolkit for managing agent prompts.')).toBeInTheDocument()
+    expect(screen.getByText('2 min read')).toBeInTheDocument()
     expect(screen.getByText('1.5K stars')).toBeInTheDocument()
-    expect(screen.queryByText('Summary ready')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Explain this/i }))
+    expect(within(screen.getByRole('list', { name: 'Tags' })).getAllByRole('listitem')).toHaveLength(2)
+    await user.click(screen.getByRole('button', { name: /Expand/i }))
     expect(onSelect).toHaveBeenCalledWith('1')
   })
 
-  it('shows a badge when the summary is cached', () => {
+  it('has no summary-ready badge any more', () => {
     render(
       <DiscoveryCard
         item={{ ...sampleItem, summary_status: 'ready' }}
@@ -44,6 +49,19 @@ describe('DiscoveryCard', () => {
         onSelect={() => {}}
       />,
     )
-    expect(screen.getByText('Summary ready')).toBeInTheDocument()
+    expect(screen.queryByText('Summary ready')).not.toBeInTheDocument()
+  })
+
+  it('shows only the title and metrics when the item has no text of its own', () => {
+    render(
+      <DiscoveryCard
+        item={{ ...sampleItem, tldr: '', card_tags: [], snippet: 'Link to https://x.test' }}
+        selected={false}
+        onSelect={() => {}}
+      />,
+    )
+    expect(screen.queryByText(/Link to/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/min read/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Tags' })).not.toBeInTheDocument()
   })
 })

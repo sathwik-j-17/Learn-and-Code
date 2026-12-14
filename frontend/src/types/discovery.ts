@@ -22,6 +22,10 @@ export interface FeedItem {
   extra: Record<string, string>
   rank_score: number
   summary_status: SummaryStatus
+  /** Tier 0 of the card, from rules only: one line, read time and up to 3 tags. */
+  tldr: string
+  read_minutes: number
+  card_tags: string[]
 }
 
 export interface FeedResponse {
@@ -56,6 +60,19 @@ export interface Discovery {
   input_tokens: number
   output_tokens: number
   cost_usd: number
+  /** summary/v4: summary_30s is the TL;DR; the four prose fields above are empty. */
+  kind: ItemKind | ''
+  key_points: string[]
+  use_it_if: string
+  facts: Record<string, string>
+  level: 'beginner' | 'intermediate' | 'advanced' | ''
+  tags: string[]
+}
+
+export interface DeepDiveResponse {
+  item_id: string
+  cached: boolean
+  deep_dive: string
 }
 
 export interface ItemDetail {
