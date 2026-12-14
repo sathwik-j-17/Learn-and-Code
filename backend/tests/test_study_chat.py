@@ -207,3 +207,16 @@ async def test_only_cited_sources_are_listed(container):
     general = ScriptedLlm("<scope>in</scope>\nGeneral knowledge: LoRA trains small adapters.")
     outcome = await StudyChat(container.raw_items, general, top_k=3).execute(question)
     assert outcome.sources == []  # retrieved but not used: not shown as sources
+
+
+async def test_a_source_named_by_title_without_a_number_is_still_listed(container):
+    titles = {"a": "LoRA adapters explained simply", "b": "LoRA rank study", "c": "LoRA merging"}
+    for i, title in titles.items():
+        await container.raw_items.save(_item(i, title, "LoRA fine-tuning adapters rank."))
+    llm = ScriptedLlm(
+        "<scope>in</scope>\nRecent posts: 1. LoRA adapters explained simply (Blog) covers it."
+    )
+    outcome = await StudyChat(container.raw_items, llm, top_k=3).execute(
+        [ChatMessage(role="user", content="Which posts are about LoRA fine-tuning?")]
+    )
+    assert [s.url for s in outcome.sources] == ["https://e.com/a"]
