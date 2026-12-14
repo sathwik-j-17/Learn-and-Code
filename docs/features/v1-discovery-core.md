@@ -57,8 +57,9 @@ Read:
 ### 3.4 Feed UX
 
 - Scannable raw cards: title, source, age, popularity, extractive snippet, "Summary ready" badge
-- Tabs: "Today in AI" (news, papers, repos, discussions) and "Hub radar" (trending HF repos)
-- Detail: loading state → progressive sections → chat pane → original source link
+- Type chips instead of tabs: All (news, papers, repos, discussions), Papers, Models (the Hub radar: trending HF repos), Repos, News. `GET /api/v1/feed?kind=` filters by type.
+- One search-or-ask box in a sticky header; an Ask AI panel on the right (library scope, or the opened post with a Summary | Ask AI tab bar), a bottom sheet on phones
+- Detail: loading state → progressive sections → "Ask AI about this post" → original source link
 - Finite list (default limit, per-source cap, not infinite doom-scroll)
 
 ### 3.5 APIs (current)

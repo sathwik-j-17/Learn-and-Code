@@ -1,14 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, chatWithItem, studyChat } from '../api/client'
-import type { ChatMessage, ChatSource } from '../types/discovery'
+import { loadChat, saveChat, type Turn } from '../chat/chatStore'
 
 interface Props {
-  /** The opened post. Without it the pane is the library-wide study chat. */
+  /** The opened post. Without it the pane is the library-wide chat. */
   itemId?: string
-}
-
-interface Turn extends ChatMessage {
-  sources?: ChatSource[]
+  /** Keep this conversation for the browser tab under this key (see chatStore). */
+  storageKey?: string
+  /** Suggested first questions, shown only while the conversation is empty. */
+  starters?: string[]
+  /** Ask this question once as soon as it arrives (the id makes a repeat of the same text count). */
+  autoAsk?: { id: number; text: string } | null
+  /** Called once the autoAsk question has been sent, so the caller can clear it. */
+  onAutoAskHandled?: () => void
+  /** Override the heading; null hides it (the panel draws its own). */
+  heading?: string | null
 }
 
 const MAX_TURNS = 20
@@ -18,18 +24,32 @@ const LABELS: Array<[string, string]> = [
 ]
 
 /**
- * Ask this post. No canned questions up front: an empty box with a short placeholder.
- * After each answer the server returns 2-3 follow-up questions written for this post and
- * conversation (generated with the answer, so no extra LLM call); tapping one asks it.
+ * Ask this post, or the whole library. The box starts empty with a short placeholder;
+ * the panel may pass starter questions for the first visit. After each answer the server
+ * returns 2-3 follow-up questions written for this conversation (generated with the answer,
+ * so no extra LLM call); tapping one asks it.
  */
-export function ChatPane({ itemId }: Props) {
+export function ChatPane({
+  itemId,
+  storageKey,
+  starters,
+  autoAsk,
+  onAutoAskHandled,
+  heading,
+}: Props) {
   const library = itemId === undefined
-  const [messages, setMessages] = useState<Turn[]>([])
-  const [followUps, setFollowUps] = useState<string[]>([])
+  const initial = storageKey ? loadChat(storageKey) : { messages: [], followUps: [] }
+  const [messages, setMessages] = useState<Turn[]>(initial.messages)
+  const [followUps, setFollowUps] = useState<string[]>(initial.followUps)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const endRef = useRef<HTMLDivElement>(null)
+  const handledAsk = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (storageKey) saveChat(storageKey, { messages, followUps })
+  }, [storageKey, messages, followUps])
 
   useEffect(() => {
     if (messages.length > 0) endRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
@@ -64,55 +84,86 @@ export function ChatPane({ itemId }: Props) {
     }
   }
 
+  const sendRef = useRef(send)
+  useEffect(() => {
+    sendRef.current = send
+  })
+  useEffect(() => {
+    if (!autoAsk || handledAsk.current === autoAsk.id) return
+    handledAsk.current = autoAsk.id
+    void sendRef.current(autoAsk.text)
+    onAutoAskHandled?.()
+  }, [autoAsk, onAutoAskHandled])
+
   function onSubmit(event: FormEvent) {
     event.preventDefault()
     void send(draft)
   }
+
+  const title = heading === undefined ? (library ? 'Study assistant' : 'Ask about this post') : heading
+  const showStarters = messages.length === 0 && !sending && starters && starters.length > 0
 
   return (
     <section
       className={library ? 'chat chat--library' : 'chat'}
       aria-label="Questions and answers"
     >
-      <h3>{library ? 'Study assistant' : 'Ask about this post'}</h3>
-      {library && messages.length === 0 ? (
-        <p className="muted chat__intro">
-          Ask about AI, machine learning, data, vector databases or programming. Answers cite
-          posts from the radar when they help, and say when they use general knowledge.
-        </p>
-      ) : null}
-      {messages.length > 0 ? (
-        <ol className="chat__log">
-          {messages.map((m, i) => (
-            <li key={i} className={`chat__msg chat__msg--${m.role}`}>
-              {m.role === 'assistant' ? (
-                <>
-                  <AnswerText text={m.content} />
-                  {m.sources && m.sources.length > 0 ? <Sources sources={m.sources} /> : null}
-                </>
-              ) : (
-                m.content
-              )}
-            </li>
-          ))}
-        </ol>
-      ) : null}
-      {sending ? (
-        <p className="chat__thinking muted" role="status">
-          Thinking…
-        </p>
-      ) : null}
-      {error ? <p className="error">{error}</p> : null}
-      {followUps.length > 0 && !sending ? (
-        <div className="chat__followups" aria-label="Suggested follow-up questions">
-          {followUps.map((q) => (
-            <button key={q} type="button" className="chat__chip" onClick={() => void send(q)}>
-              {q}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      <div ref={endRef} className="chat__end" />
+      {title ? <h3>{title}</h3> : null}
+      <div className="chat__scroll">
+        {library && messages.length === 0 ? (
+          <p className="muted chat__intro">
+            Ask about AI, machine learning, data, vector databases or programming. Answers cite
+            posts from the radar when they help, and say when they use general knowledge.
+          </p>
+        ) : null}
+        {!library && messages.length === 0 ? (
+          <p className="muted chat__intro">
+            Questions about this post come first. You can also ask other AI, data or programming
+            questions; those answers are labelled as general knowledge.
+          </p>
+        ) : null}
+        {showStarters ? (
+          <div className="chat__followups chat__starters" aria-label="Starter questions">
+            {starters.map((q) => (
+              <button key={q} type="button" className="chat__chip" onClick={() => void send(q)}>
+                {q}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {messages.length > 0 ? (
+          <ol className="chat__log">
+            {messages.map((m, i) => (
+              <li key={i} className={`chat__msg chat__msg--${m.role}`}>
+                {m.role === 'assistant' ? (
+                  <>
+                    <AnswerText text={m.content} />
+                    {m.sources && m.sources.length > 0 ? <Sources sources={m.sources} /> : null}
+                  </>
+                ) : (
+                  m.content
+                )}
+              </li>
+            ))}
+          </ol>
+        ) : null}
+        {sending ? (
+          <p className="chat__thinking muted" role="status">
+            Thinking…
+          </p>
+        ) : null}
+        {error ? <p className="error">{error}</p> : null}
+        {followUps.length > 0 && !sending ? (
+          <div className="chat__followups" aria-label="Suggested follow-up questions">
+            {followUps.map((q) => (
+              <button key={q} type="button" className="chat__chip" onClick={() => void send(q)}>
+                {q}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <div ref={endRef} className="chat__end" />
+      </div>
       <form className="chat__form" onSubmit={onSubmit}>
         <input
           aria-label={library ? 'Ask the study assistant' : 'Ask about this post'}
@@ -156,7 +207,7 @@ function AnswerText({ text }: { text: string }) {
 }
 
 /** Radar items the answer may cite as [n]; links open the original post. */
-function Sources({ sources }: { sources: ChatSource[] }) {
+function Sources({ sources }: { sources: NonNullable<Turn['sources']> }) {
   return (
     <ol className="chat__sources" aria-label="Sources">
       {sources.map((s) => (

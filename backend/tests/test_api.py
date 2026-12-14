@@ -84,6 +84,25 @@ async def test_feed_sections(client: AsyncClient):
 
 
 @pytest.mark.asyncio
+async def test_feed_items_carry_a_kind_and_can_be_filtered_by_it(client: AsyncClient):
+    await client.post("/api/v1/pipeline/run")
+    everything = (await client.get("/api/v1/feed", params={"limit": 100})).json()["items"]
+    kinds = {i["kind"] for i in everything}
+    assert {"repo", "news", "discussion"} <= kinds
+    assert all(i["kind"] == "repo" for i in everything if i["source_type"] == "github_trending")
+
+    repos = (await client.get("/api/v1/feed", params={"kind": "repo"})).json()
+    assert repos["count"] > 0 and {i["kind"] for i in repos["items"]} == {"repo"}
+    assert repos["section"] is None  # kind replaces the section filter
+
+    several = (await client.get("/api/v1/feed", params={"kind": "news, discussion"})).json()
+    assert {i["kind"] for i in several["items"]} == {"news", "discussion"}
+
+    assert (await client.get("/api/v1/feed", params={"kind": "model"})).json()["count"] == 0
+    assert (await client.get("/api/v1/feed", params={"kind": "nope"})).status_code == 422
+
+
+@pytest.mark.asyncio
 async def test_not_found(client: AsyncClient):
     assert (await client.get("/api/v1/discoveries/missing")).status_code == 404
     assert (await client.get("/api/v1/items/missing")).status_code == 404

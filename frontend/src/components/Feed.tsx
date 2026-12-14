@@ -5,14 +5,15 @@ interface Props {
   items: FeedItem[]
   selectedId: string | null
   onSelect: (id: string) => void
+  onAsk?: (id: string) => void
 }
 
-export function Feed({ items, selectedId, onSelect }: Props) {
+export function Feed({ items, selectedId, onSelect, onAsk }: Props) {
   if (items.length === 0) {
     return (
       <div className="empty">
         <h2>Nothing here yet</h2>
-        <p>Refresh sources to collect the latest AI papers, posts, repos and discussions.</p>
+        <p>New AI papers, posts, repos and discussions arrive every hour. Try another type, or check back soon.</p>
       </div>
     )
   }
@@ -25,6 +26,7 @@ export function Feed({ items, selectedId, onSelect }: Props) {
           item={item}
           selected={item.id === selectedId}
           onSelect={onSelect}
+          onAsk={onAsk}
         />
       ))}
     </div>

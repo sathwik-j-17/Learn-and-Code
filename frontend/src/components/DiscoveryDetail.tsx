@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { summarizeItem } from '../api/client'
-import { ChatPane } from './ChatPane'
 import type { Discovery, FeedItem } from '../types/discovery'
 
 interface Props {
   item: FeedItem | null
-  onClose: () => void
+  /** Renders a Close button when given (the page's tab bar has its own). */
+  onClose?: () => void
+  /** Opens the Ask AI tab for this post. */
+  onAsk?: () => void
   onSummaryReady?: (itemId: string) => void
 }
 
@@ -18,7 +20,7 @@ type SummaryState =
   | { status: 'error'; message: string }
 
 /** Opening an item generates its plain-language summary once (then it is cached). */
-export function DiscoveryDetail({ item, onClose, onSummaryReady }: Props) {
+export function DiscoveryDetail({ item, onClose, onAsk, onSummaryReady }: Props) {
   const [state, setState] = useState<SummaryState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const itemId = item?.id ?? null
@@ -83,15 +85,17 @@ export function DiscoveryDetail({ item, onClose, onSummaryReady }: Props) {
   }
 
   return (
-    <aside className="detail">
+    <div className="detail">
       <div className="detail__top">
         <p className="detail__eyebrow">
           {state.status === 'ready' ? `${state.summary.category} · ` : ''}
           {item.source_name}
         </p>
-        <button type="button" className="detail__close" onClick={onClose}>
-          Close
-        </button>
+        {onClose ? (
+          <button type="button" className="detail__close" onClick={onClose}>
+            Close
+          </button>
+        ) : null}
       </div>
       <h2>{item.title}</h2>
 
@@ -116,12 +120,16 @@ export function DiscoveryDetail({ item, onClose, onSummaryReady }: Props) {
 
       {state.status === 'ready' ? <SummarySections summary={state.summary} /> : null}
 
-      {state.status !== 'loading' ? <ChatPane itemId={item.id} /> : null}
+      {onAsk ? (
+        <button type="button" className="detail__ask" onClick={onAsk}>
+          Ask AI about this post
+        </button>
+      ) : null}
 
       <a className="detail__source" href={item.url} target="_blank" rel="noreferrer">
         Open original source
       </a>
-    </aside>
+    </div>
   )
 }
 

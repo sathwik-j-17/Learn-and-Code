@@ -10,6 +10,7 @@
   --danger: #8b2e2e;
   --shadow: 0 18px 40px rgba(28, 36, 48, 0.08);
   --radius: 18px;
+  --topbar-h: 4.6rem;
   --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   --font-body: "Segoe UI", "Helvetica Neue", sans-serif;
 }
@@ -31,6 +32,7 @@ body {
   background:
     radial-gradient(circle at top left, rgba(15, 106, 91, 0.12), transparent 34%),
     linear-gradient(160deg, var(--bg), var(--bg-accent));
+  background-attachment: fixed;
 }
 
 button,
@@ -41,62 +43,86 @@ a {
 .page {
   width: min(1180px, calc(100% - 2rem));
   margin: 0 auto;
-  padding: 2.5rem 0 4rem;
+  padding: 0 0 5rem;
 }
 
-.hero {
-  margin-bottom: 2rem;
+/* Slim header: name, one search-or-ask box. Sticks to the top while the feed scrolls. */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.25rem;
+  padding: 0.75rem 0;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.topbar__brand {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
 }
 
 .brand {
-  margin: 0 0 0.75rem;
   font-family: var(--font-display);
-  font-size: clamp(2rem, 4vw, 3rem);
-  letter-spacing: -0.03em;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
 }
 
-.hero h1 {
-  margin: 0;
-  max-width: 14ch;
-  font-family: var(--font-display);
-  font-size: clamp(1.6rem, 3vw, 2.4rem);
-  line-height: 1.15;
-  font-weight: 600;
-}
-
-.lede {
-  max-width: 42rem;
+.topbar__tag {
   color: var(--muted);
-  line-height: 1.55;
+  font-size: 0.8rem;
 }
 
-.hero__actions {
+.omnibox {
+  flex: 1 1 320px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 1.25rem;
+  gap: 8px;
+  min-width: 0;
 }
 
-.hero__actions button,
-.detail__close {
+.omnibox input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: white;
+  font: inherit;
+  font-size: 16px;
+}
+
+.omnibox input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.omnibox button,
+.results-bar button {
   border: 0;
   border-radius: 999px;
-  padding: 0.7rem 1.1rem;
+  padding: 0.6rem 1rem;
+  min-height: 44px;
   background: var(--accent);
   color: white;
   cursor: pointer;
 }
 
-.hero__actions .secondary,
-.detail__close {
-  background: transparent;
-  color: var(--accent-ink);
-  border: 1px solid var(--line);
+.omnibox button:disabled,
+.results-bar button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
-.hero__actions button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+.omnibox .omnibox__ask,
+.results-bar .secondary,
+.operator .secondary {
+  background: transparent;
+  color: var(--accent-ink);
+  border: 1px solid var(--accent);
 }
 
 .status,
@@ -113,66 +139,84 @@ a {
   color: var(--muted);
 }
 
-.search {
-  margin-top: 18px;
-}
-
-.search__form {
+/* Type chips (replace the old Today / Hub radar / Study chat tabs) */
+.filters {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.25rem 0 1rem;
 }
 
-.search__form input {
-  flex: 1;
-  min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid rgba(0, 0, 0, 0.15);
-  border-radius: 10px;
-  font: inherit;
-  font-size: 16px;
+.filters__chip {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.4rem 0.95rem;
+  min-height: 36px;
+  background: transparent;
+  color: var(--accent-ink);
+  cursor: pointer;
 }
 
-.search__status .status {
-  margin: 8px 0 4px;
+.filters__chip--active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
 }
 
-.search__actions {
+.results-bar {
+  margin: 0 0 1rem;
+}
+
+.results-bar .status {
+  margin: 0.25rem 0 0.5rem;
+}
+
+.results-bar__actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.search button {
-  border: 0;
+.operator {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  font-size: 0.9rem;
+}
+
+.operator button {
+  border: 1px solid var(--accent);
   border-radius: 999px;
-  padding: 0.6rem 1rem;
-  min-height: 44px;
+  padding: 0.35rem 0.9rem;
   background: var(--accent);
   color: white;
   cursor: pointer;
 }
 
-.search button:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.search__actions .secondary {
-  background: transparent;
-  color: inherit;
-  border: 1px solid rgba(0, 0, 0, 0.2);
+.operator .status,
+.operator .error {
+  margin: 0;
 }
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
   gap: 1.25rem;
   align-items: start;
 }
 
+.layout--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .feed,
 .empty,
-.detail {
+.inspector {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -181,12 +225,15 @@ a {
 
 .feed {
   display: grid;
+  /* A bare "display: grid" makes one implicit column as wide as its widest unbreakable
+     word (for example the title "Qdrant/all_miniLM_L6_v2_with_attentions"), which pushed
+     the cards past the screen on phones. minmax(0, 1fr) lets the column shrink. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   padding: 1rem;
 }
 
-.empty,
-.detail {
+.empty {
   padding: 1.25rem;
 }
 
@@ -207,6 +254,7 @@ a {
 
 .card__meta {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
   margin-bottom: 0.55rem;
   color: var(--muted);
@@ -216,6 +264,22 @@ a {
 .card__category {
   color: var(--accent-ink);
   font-weight: 600;
+}
+
+.card__metric {
+  color: var(--muted);
+}
+
+.card__badge {
+  color: var(--accent-ink);
+  background: rgba(15, 106, 91, 0.1);
+  border-radius: 999px;
+  padding: 0 0.5rem;
+}
+
+.card__title,
+.card__summary {
+  overflow-wrap: anywhere;
 }
 
 .card__title {
@@ -235,6 +299,7 @@ a {
 
 .card__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 1rem;
 }
 
@@ -248,6 +313,150 @@ a {
   cursor: pointer;
 }
 
+/* The right-hand column: the Ask AI panel by default, the opened post (Summary | Ask AI tabs)
+   when a card is open. */
+.inspector {
+  position: sticky;
+  top: calc(var(--topbar-h) + 0.5rem);
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - var(--topbar-h) - 1.5rem);
+  height: calc(100dvh - var(--topbar-h) - 1.5rem);
+  overflow: hidden;
+}
+
+.inspector__tabs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.inspector__tab {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 0.35rem 0.9rem;
+  min-height: 36px;
+  background: transparent;
+  color: var(--accent-ink);
+  cursor: pointer;
+}
+
+.inspector__tab[aria-selected='true'] {
+  background: rgba(15, 106, 91, 0.12);
+  border-color: rgba(15, 106, 91, 0.3);
+  font-weight: 600;
+}
+
+.inspector__spacer {
+  flex: 1;
+}
+
+.inspector__pane {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1rem 1.25rem 1.25rem;
+}
+
+.inspector__pane[hidden] {
+  display: none;
+}
+
+.inspector__pane--ask {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 0.75rem;
+}
+
+.inspector__pane--ask[hidden] {
+  display: none;
+}
+
+.ask {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.ask__top {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.ask__top h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+}
+
+.ask__scope {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.ask__scope button {
+  border: 0;
+  padding: 0.3rem 0.8rem;
+  min-height: 32px;
+  background: transparent;
+  color: var(--accent-ink);
+  cursor: pointer;
+}
+
+.ask__scope button[aria-pressed='true'] {
+  background: var(--accent);
+  color: white;
+}
+
+.ask__scope-label {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.ask__hide {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0.3rem;
+}
+
+.ask__context {
+  flex: none;
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.ask .chat {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.chat__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 0.5rem;
+}
+
 .detail__top {
   display: flex;
   justify-content: space-between;
@@ -259,6 +468,15 @@ a {
   margin: 0;
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+.detail__close {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.45rem 1rem;
+  background: transparent;
+  color: var(--accent-ink);
+  cursor: pointer;
 }
 
 .detail h2 {
@@ -279,50 +497,6 @@ a {
   white-space: pre-wrap;
 }
 
-@media (max-width: 900px) {
-  .layout {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Raw feed cards, tabs, on-open summary */
-
-.tabs {
-  display: flex;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
-}
-
-.tabs__tab {
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 0.45rem 1rem;
-  background: transparent;
-  color: var(--accent-ink);
-  cursor: pointer;
-}
-
-.tabs__tab--active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: white;
-}
-
-.card__meta {
-  flex-wrap: wrap;
-}
-
-.card__metric {
-  color: var(--muted);
-}
-
-.card__badge {
-  color: var(--accent-ink);
-  background: rgba(15, 106, 91, 0.1);
-  border-radius: 999px;
-  padding: 0 0.5rem;
-}
-
 .detail details {
   margin: 0 0 0.75rem;
 }
@@ -341,59 +515,131 @@ a {
   color: var(--muted) !important;
 }
 
+.detail__ask {
+  margin: 0.25rem 0 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 0.5rem 1rem;
+  min-height: 44px;
+  background: transparent;
+  color: var(--accent-ink);
+  cursor: pointer;
+}
+
 .layout__feed {
   min-width: 0;
 }
 
-.detail {
-  position: sticky;
-  top: 1rem;
-  max-height: calc(100vh - 2rem);
-  overflow-y: auto;
+/* Floating "Ask AI" button, shown whenever the panel is closed. */
+.launcher {
+  position: fixed;
+  right: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.4rem;
 }
 
-/* Narrow screens (phones, small tablets): the feed is a single column, so a side panel
-   would render after the last card, thousands of pixels below the tapped card, and
-   tapping a card would look like it did nothing. Show the opened item as a full-screen
-   sheet instead, with a sticky Close bar. */
+.launcher__button {
+  border: 0;
+  border-radius: 999px;
+  padding: 0.8rem 1.3rem;
+  min-height: 48px;
+  background: var(--accent);
+  color: white;
+  font-weight: 600;
+  box-shadow: 0 10px 24px rgba(7, 54, 47, 0.3);
+  cursor: pointer;
+}
+
+.launcher__hint {
+  max-width: 14rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  color: var(--ink);
+  font-size: 0.85rem;
+  box-shadow: var(--shadow);
+}
+
+.sheet-backdrop {
+  display: none;
+}
+
+/* Narrow screens (phones, small tablets): the feed is one column, so a side panel would land
+   after the last card. An opened post is a full-screen sheet with a sticky tab bar; the Ask AI
+   panel is a bottom sheet over a dimmed feed. */
 @media (max-width: 900px) {
-  .detail--empty {
+  :root {
+    --topbar-h: 3.4rem;
+  }
+
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .topbar__tag {
     display: none;
   }
 
-  .detail:not(.detail--empty) {
+  .brand {
+    font-size: 1.25rem;
+  }
+
+  .inspector {
     position: fixed;
-    inset: 0;
     z-index: 50;
-    max-height: none;
+  }
+
+  .inspector--item {
+    inset: 0;
+    height: 100vh;
+    height: 100dvh;
     border: 0;
     border-radius: 0;
     box-shadow: none;
     background: var(--bg);
-    overflow-y: auto;
     overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-    padding-top: 0;
-    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
   }
 
-  .detail:not(.detail--empty) .detail__top {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    margin: 0 -1.25rem 0.75rem;
-    padding: calc(0.6rem + env(safe-area-inset-top)) 1.25rem 0.6rem;
+  .inspector--item .inspector__tabs {
+    padding-top: calc(0.6rem + env(safe-area-inset-top));
     background: var(--bg);
-    border-bottom: 1px solid var(--line);
   }
 
-  .detail__close {
+  .inspector--ask {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    height: min(85vh, 640px);
+    height: min(85dvh, 640px);
+    border-radius: 18px 18px 0 0;
+    background: var(--bg);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .sheet-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    border: 0;
+    background: rgba(28, 36, 48, 0.4);
+  }
+
+  .detail__close,
+  .inspector__tab,
+  .ask__scope button {
     min-height: 44px;
     min-width: 44px;
   }
 }
 
-/* Chat with this post */
+/* Chat */
 
 .chat {
   margin: 1.25rem 0 1rem;
@@ -441,6 +687,7 @@ a {
   border-radius: 12px;
   line-height: 1.45;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .chat__msg p {
@@ -515,6 +762,30 @@ a {
   cursor: not-allowed;
 }
 
+.chat__intro {
+  margin: 0 0 12px;
+}
+
+.chat__sources {
+  margin: 10px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  list-style: none;
+  font-size: 0.85rem;
+}
+
+.chat__sources li + li {
+  margin-top: 4px;
+}
+
+.chat__sources a {
+  overflow-wrap: anywhere;
+}
+
+.chat__source-n {
+  font-weight: 600;
+}
+
 /* Chat on phones: 16px input text (iOS zooms the page on smaller inputs), thumb-sized
    targets, and the ask box stays at the bottom of the sheet while you read answers. */
 @media (max-width: 900px) {
@@ -541,48 +812,5 @@ a {
 
   .chat__followups {
     align-items: stretch;
-  }
-}
-
-/* Study chat (library scope) */
-.study {
-  max-width: 760px;
-  margin: 0 auto;
-}
-
-.chat--library {
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: 14px;
-  padding: 16px;
-}
-
-.chat__intro {
-  margin: 0 0 12px;
-}
-
-.chat__sources {
-  margin: 10px 0 0;
-  padding: 8px 0 0;
-  border-top: 1px solid rgba(0, 0, 0, 0.08);
-  list-style: none;
-  font-size: 0.85rem;
-}
-
-.chat__sources li + li {
-  margin-top: 4px;
-}
-
-.chat__sources a {
-  overflow-wrap: anywhere;
-}
-
-.chat__source-n {
-  font-weight: 600;
-}
-
-@media (max-width: 640px) {
-  .chat--library {
-    padding: 12px;
-    border-radius: 10px;
   }
 }

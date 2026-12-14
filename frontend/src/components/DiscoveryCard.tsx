@@ -5,10 +5,12 @@ interface Props {
   item: FeedItem
   selected: boolean
   onSelect: (id: string) => void
+  /** Open the card with the Ask AI tab. */
+  onAsk?: (id: string) => void
 }
 
 /** Raw feed card: title, source, extractive snippet, cheap metadata. No AI summary here. */
-export function DiscoveryCard({ item, selected, onSelect }: Props) {
+export function DiscoveryCard({ item, selected, onSelect, onAsk }: Props) {
   const metrics = formatMetrics(item)
   const when = relativeTime(item.published_at ?? item.collected_at)
   return (
@@ -50,6 +52,18 @@ export function DiscoveryCard({ item, selected, onSelect }: Props) {
         >
           Explain this
         </button>
+        {onAsk ? (
+          <button
+            type="button"
+            className="linkish"
+            onClick={(event) => {
+              event.stopPropagation()
+              onAsk(item.id)
+            }}
+          >
+            Ask AI
+          </button>
+        ) : null}
         <a
           className="linkish"
           href={item.url}
