@@ -69,7 +69,7 @@ class MockLlmClient:
         """Offline stand-in: echo the best-matching article sentence, never refuse."""
         self.chat_calls += 1
         if "go deeper" in system_prompt:  # the deep_dive prompt: no follow-ups, no question
-            body = system_prompt.split("<article>", 1)[-1].split("</article>", 1)[0].strip()
+            body = system_prompt.rsplit("<article>", 1)[-1].split("</article>", 1)[0].strip()
             return ChatReply(
                 content=(
                     f"Mock deep dive, restating the source text: {body[:1500]}\n\n"

@@ -55,8 +55,8 @@ Original collected material, kept separate from generated text so summaries can 
 
 Generated explanation linked to a raw item, created the first time someone opens it.
 
-- 30-second summary, problem, how it works, why it matters, who should care
-- category, deep dive, uncertainty notes
+- TL;DR, 3 key points, use it if, facts, level, tags (summary/v4); older v3 rows carry problem / how it works / why it matters / who should care
+- category, deep dive (only when requested), not-stated notes
 - model + prompt version + source `content_hash` (the cache key)
 - provider, input/output tokens, estimated cost
 
