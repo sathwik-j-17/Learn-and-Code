@@ -20,7 +20,9 @@ npm run dev
 
 Open http://localhost:5173
 
-Use **Refresh sources** on the home page to collect items (requires backend + Mongo). Opening a card generates its summary (loading state, then the explanation) and shows a **Chat with this post** pane.
+The home page has one box for searching and asking, type chips (All, Papers, Models, Repos, News) and an **Ask AI** panel on the right (a bottom sheet on phones). Opening a card generates its summary and offers a **Summary | Ask AI** tab bar; Ask AI is about that post, or all posts.
+
+Visitors do not see the operator buttons. Open the site once with `?operator=1` to show **Refresh sources** and **Reload feed** in that browser (`?operator=0` hides them again). Refreshing needs the backend, Mongo and, when set, the pipeline token.
 
 ## Test
 
@@ -35,8 +37,11 @@ npm run build   # tsc typecheck + Vite build
 ```text
 src/
   api/           HTTP client
-  components/    DiscoveryCard (raw card), Feed, DiscoveryDetail (summary on open), ChatPane
-  pages/         HomePage (Today in AI / Hub radar tabs)
+  components/    DiscoveryCard (raw card), Feed, FilterChips, Omnibox, ResultsBar, AskPanel,
+                 AskLauncher, DiscoveryDetail (summary on open), ChatPane
+  chat/          per-scope conversation store (sessionStorage), starter questions
+  hooks/         useSearch
+  pages/         HomePage (header, type chips, feed, right-hand Ask AI / post panel)
   types/         FeedItem, Discovery, chat DTOs
   test/          Vitest setup
 ```

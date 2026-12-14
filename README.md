@@ -79,7 +79,7 @@ npm test
 npm run dev
 ```
 
-Open http://localhost:5173 — use **Refresh sources** to collect, then open any card to generate its summary and chat with it.
+Open http://localhost:5173 — to collect, open it once as http://localhost:5173/?operator=1 and press **Refresh sources** (visitors do not see that button); then open any card to generate its summary, or use **Ask AI**.
 
 ## Monorepo layout
 

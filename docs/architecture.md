@@ -82,7 +82,7 @@ Every call logs provider, model, tokens, latency and estimated USD cost (`llm_ca
 
 ## Frontend
 
-Vite + React + TypeScript. Talks only to the public REST API (`/api/v1/*`). Cards show raw items ("Today in AI" and "Hub radar" tabs); opening one generates the cached explanation with a loading state, then shows progressive depth and a "Chat with this post" pane.
+Vite + React + TypeScript. Talks only to the public REST API (`/api/v1/*`). Cards show raw items filtered by type chips (All, Papers, Models, Repos, News); opening one generates the cached explanation with a loading state, then shows progressive depth. A right-hand Ask AI panel (bottom sheet on phones) answers about the opened post or across the library; conversations are kept per scope in the browser tab.
 
 ## Related docs
 

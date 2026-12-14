@@ -1,6 +1,6 @@
 # Study chat: scope and safety
 
-The study chat (`POST /api/v1/chat`, the **Study chat** tab) and the per-post chat share one
+The study chat (`POST /api/v1/chat`, the **Ask AI** panel with no post open) and the per-post chat share one
 engine and one safety pipeline. Every layer except Prompt Guard costs no LLM tokens.
 
 | # | Layer | Where | What it does |
