@@ -26,6 +26,15 @@ export const sampleItem: FeedItem = {
 }
 
 describe('DiscoveryCard', () => {
+  it('labels a result that came from a web search, and not a collected one', () => {
+    const { rerender } = render(
+      <DiscoveryCard item={{ ...sampleItem, origin: 'web' }} selected={false} onSelect={vi.fn()} />,
+    )
+    expect(screen.getByText('From web search')).toBeInTheDocument()
+    rerender(<DiscoveryCard item={{ ...sampleItem, origin: 'collected' }} selected={false} onSelect={vi.fn()} />)
+    expect(screen.queryByText('From web search')).not.toBeInTheDocument()
+  })
+
   it('renders the type, source, TL;DR, read time and tags, and handles selection', async () => {
     const user = userEvent.setup()
     const onSelect = vi.fn()

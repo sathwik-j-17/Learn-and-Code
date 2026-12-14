@@ -12,6 +12,7 @@ vi.mock('../api/client', () => ({
   },
   searchLocal: (...a: unknown[]) => searchLocal(...a),
   searchWeb: (...a: unknown[]) => searchWeb(...a),
+  fetchWebQuota: () => Promise.resolve({ quotas: [] }),
 }))
 
 const { Omnibox } = await import('./Omnibox')

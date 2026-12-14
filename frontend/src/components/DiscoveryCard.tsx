@@ -40,6 +40,11 @@ export function DiscoveryCard({ item, selected, onSelect, onAsk, highlight }: Pr
           </span>
         ))}
         {item.tldr ? <span className="card__metric">{item.read_minutes} min read</span> : null}
+        {item.origin === 'web' ? (
+          <span className="card__metric card__metric--web" title="Found by a web search; it is not in your home feed">
+            From web search
+          </span>
+        ) : null}
       </header>
       <h2 className="card__title">
         <Highlight text={item.title} words={highlight} />

@@ -116,12 +116,18 @@ function toInfo(res: SearchResponse): SearchInfo {
 
 function describe(res: SearchResponse): string {
   if (res.mode === 'web') {
-    const failed = res.sources.filter((s) => s.status !== 'ok').map((s) => s.name)
+    const failed = res.sources.filter((s) => s.status === 'error' || s.status === 'timeout')
+    const limited = res.sources.filter((s) => s.status === 'limit')
     const fresh = res.sources.reduce((n, s) => n + s.created, 0)
     return (
       `${res.count} result(s) from the web for “${res.query}”` +
       (res.cached ? ' (cached)' : `, ${fresh} new to the radar`) +
-      (failed.length ? `. Unavailable right now: ${failed.join(', ')}.` : '.')
+      ' (kept out of your feed)' +
+      (failed.length ? `. Unavailable right now: ${failed.map((s) => s.name).join(', ')}` : '') +
+      (limited.length
+        ? `. Free allowance used up this period: ${limited.map((s) => s.name).join(', ')}`
+        : '') +
+      '.'
     )
   }
   const seen = toInfo(res)

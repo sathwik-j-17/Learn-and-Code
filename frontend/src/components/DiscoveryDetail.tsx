@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { deepDiveItem, summarizeItem } from '../api/client'
 import type { Discovery, FeedItem } from '../types/discovery'
 import { kindLabel } from './format'
+import { RelatedPapers } from './RelatedPapers'
 
 interface Props {
   item: FeedItem | null
@@ -120,6 +121,8 @@ export function DiscoveryDetail({ item, onClose, onAsk, onSummaryReady }: Props)
       ) : null}
 
       {state.status === 'ready' ? <SummarySections key={state.summary.id} summary={state.summary} itemId={item.id} /> : null}
+
+      {item.kind === 'paper' ? <RelatedPapers key={item.id} itemId={item.id} /> : null}
 
       {onAsk ? (
         <button type="button" className="detail__ask" onClick={onAsk}>

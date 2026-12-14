@@ -5,10 +5,12 @@ import type { Discovery, FeedItem } from '../types/discovery'
 
 const summarizeItem = vi.fn()
 const deepDiveItem = vi.fn()
+const fetchRelatedPapers = vi.fn()
 
 vi.mock('../api/client', () => ({
   summarizeItem: (id: string) => summarizeItem(id),
   deepDiveItem: (id: string) => deepDiveItem(id),
+  fetchRelatedPapers: (id: string) => fetchRelatedPapers(id),
 }))
 
 const { DiscoveryDetail } = await import('./DiscoveryDetail')
@@ -71,6 +73,45 @@ describe('DiscoveryDetail', () => {
   beforeEach(() => {
     summarizeItem.mockReset()
     deepDiveItem.mockReset()
+    fetchRelatedPapers.mockReset()
+    fetchRelatedPapers.mockResolvedValue({ status: 'off', papers: [] })
+  })
+
+  it('lists related papers on a paper card, and does not ask for them on other cards', async () => {
+    summarizeItem.mockResolvedValue({ item_id: 'item-1', cached: false, summary })
+    fetchRelatedPapers.mockResolvedValue({
+      status: 'ok',
+      papers: [
+        {
+          title: 'Medusa: faster decoding',
+          url: 'https://www.semanticscholar.org/paper/a',
+          year: 2024,
+          citations: 321,
+          tldr: 'Adds extra decoding heads.',
+        },
+      ],
+    })
+    const paper = { ...item, id: 'paper-1', kind: 'paper' as const }
+    const { unmount } = render(<DiscoveryDetail item={paper} onClose={() => {}} />)
+    const link = await screen.findByRole('link', { name: 'Medusa: faster decoding' })
+    expect(link).toHaveAttribute('href', 'https://www.semanticscholar.org/paper/a')
+    expect(screen.getByText('2024 · 321 citations')).toBeInTheDocument()
+    expect(fetchRelatedPapers).toHaveBeenCalledWith('paper-1')
+    unmount()
+
+    fetchRelatedPapers.mockClear()
+    render(<DiscoveryDetail item={item} onClose={() => {}} />)
+    await screen.findByText(/runs on a laptop\./)
+    expect(fetchRelatedPapers).not.toHaveBeenCalled()
+  })
+
+  it('shows no related box when the server has no key or the call fails', async () => {
+    summarizeItem.mockResolvedValue({ item_id: 'item-1', cached: false, summary })
+    const paper = { ...item, kind: 'paper' as const }
+    fetchRelatedPapers.mockRejectedValue(new Error('network'))
+    render(<DiscoveryDetail item={paper} onClose={() => {}} />)
+    await screen.findByText(/runs on a laptop\./)
+    expect(screen.queryByText('Related papers')).not.toBeInTheDocument()
   })
 
   it('renders the layered card: TL;DR, key points, use it if, facts, not stated', async () => {

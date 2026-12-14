@@ -6,8 +6,10 @@ import type {
   FeedResponse,
   ItemDetail,
   PipelineRunResponse,
+  RelatedPapersResponse,
   SearchResponse,
   SummarizeResponse,
+  WebQuota,
 } from '../types/discovery'
 
 // Dev (`npm run dev`): the API runs separately on :8000. Production build: the API serves
@@ -95,11 +97,21 @@ export function searchLocal(q: string, options: SearchOptions = {}): Promise<Sea
   return request<SearchResponse>('/api/v1/search?' + params.toString())
 }
 
-/** "Search the web": fetch fresh results from HF, arXiv, HN and GitHub (explicit only). */
+/** "Search the web": fetch fresh results from HF, arXiv, HN, GitHub and Tavily if on (explicit only). */
 export function searchWeb(q: string): Promise<SearchResponse> {
   return request<SearchResponse>('/api/v1/search/web?q=' + encodeURIComponent(q), {
     method: 'POST',
   })
+}
+
+/** Used and cap of each metered free-tier web source (empty when none is configured). */
+export function fetchWebQuota(): Promise<{ quotas: WebQuota[] }> {
+  return request<{ quotas: WebQuota[] }>('/api/v1/search/web/quota')
+}
+
+/** Related papers for an arXiv paper item (status "off" when the server has no key). */
+export function fetchRelatedPapers(id: string): Promise<RelatedPapersResponse> {
+  return request<RelatedPapersResponse>(`/api/v1/items/${encodeURIComponent(id)}/related`)
 }
 
 export function fetchItem(id: string): Promise<ItemDetail> {

@@ -1,4 +1,7 @@
+import { useEffect, useState } from 'react'
+import { fetchWebQuota } from '../api/client'
 import type { SearchState } from '../hooks/useSearch'
+import type { WebQuota } from '../types/discovery'
 
 const SINCE_OPTIONS: Array<{ label: string; days: number | null }> = [
   { label: 'Any time', days: null },
@@ -13,9 +16,34 @@ interface Props {
   onAsk?: (question: string) => void
 }
 
+/** "Tavily web search: 12 of 800 used this month." */
+function quotaText(q: WebQuota): string {
+  const name = q.name === 'tavily' ? 'Tavily web search' : q.name
+  return `${name}: ${q.used} of ${q.cap} used this ${q.period}.`
+}
+
 /** Shown above search results: what was searched, what was ignored, and what to do next. */
 export function ResultsBar({ search, onAsk }: Props) {
   const { active, note, info, busy, error, run, clear, sinceDays, setSinceDays } = search
+  const [quotas, setQuotas] = useState<WebQuota[]>([])
+  const searching = Boolean(active)
+  const mode = info?.mode
+  // Free-tier web sources are metered: show how much is left, and refresh it after each
+  // web search. Failing to load it just hides the line.
+  useEffect(() => {
+    if (!searching || busy !== null) return
+    let cancelled = false
+    fetchWebQuota()
+      .then((res) => {
+        if (!cancelled) setQuotas(res.quotas)
+      })
+      .catch(() => {
+        if (!cancelled) setQuotas([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [searching, mode, busy])
   if (!active && !error) return null
   return (
     <div className="results-bar">
@@ -58,6 +86,9 @@ export function ResultsBar({ search, onAsk }: Props) {
               Back to feed
             </button>
           </div>
+          {quotas.length > 0 ? (
+            <p className="results-bar__quota">{quotas.map(quotaText).join(' ')}</p>
+          ) : null}
         </>
       ) : null}
       {error ? <p className="error">{error}</p> : null}

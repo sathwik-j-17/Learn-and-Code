@@ -21,6 +21,8 @@ vi.mock('../api/client', () => ({
   chatWithItem: (...a: unknown[]) => chatWithItem(...a),
   searchLocal: vi.fn(),
   searchWeb: vi.fn(),
+  fetchWebQuota: vi.fn().mockResolvedValue({ quotas: [] }),
+  fetchRelatedPapers: vi.fn().mockResolvedValue({ status: 'off', papers: [] }),
 }))
 
 const { HomePage } = await import('./HomePage')
