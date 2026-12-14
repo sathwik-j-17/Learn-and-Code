@@ -49,7 +49,9 @@ export function DiscoveryCard({ item, selected, onSelect, onAsk, highlight }: Pr
           <Highlight text={item.tldr} words={highlight} />
         </p>
       ) : null}
-      {item.matched && item.matched.length > 0 ? (
+      {item.match_via === 'meaning' ? (
+        <p className="card__why">Related by meaning</p>
+      ) : item.matched && item.matched.length > 0 ? (
         <p className="card__why">
           Matched {item.matched.join(', ')}
           {item.matched_in && item.matched_in.length > 0 ? ` in ${item.matched_in.join(', ')}` : ''}

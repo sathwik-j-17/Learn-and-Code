@@ -54,6 +54,8 @@ class Hit:
     matched: list[str] = field(default_factory=list)
     matched_in: list[str] = field(default_factory=list)
     full: bool = False
+    via: str = "keyword"  # keyword | meaning | both
+    similarity: float = 0.0
 
 
 def _fields(item: RawItemRecord) -> dict[str, list[str]]:

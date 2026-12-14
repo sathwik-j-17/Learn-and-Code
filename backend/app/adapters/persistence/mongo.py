@@ -2,10 +2,11 @@ import re
 from collections.abc import Sequence
 
 from beanie import PydanticObjectId
-from beanie.odm.operators.update.general import Inc
+from beanie.odm.operators.update.general import Inc, Set
 
 from app.adapters.persistence.documents import (
     DiscoveryDocument,
+    EmbeddingDocument,
     IngestRunDocument,
     LlmDailyUsageDocument,
     RawItemDocument,
@@ -200,6 +201,52 @@ class MongoDiscoveryRepository:
             return await DiscoveryDocument.get(object_id)
         except Exception:
             return None
+
+
+class MongoEmbeddingStore:
+    async def missing(self, tag: str, window: int, limit: int) -> Sequence[RawItemRecord]:
+        recent = (
+            await RawItemDocument.find_all()
+            .sort(-RawItemDocument.collected_at)
+            .limit(window)
+            .to_list()
+        )
+        ids = [str(d.id) for d in recent]
+        have = {
+            d.item_id
+            for d in await EmbeddingDocument.find(
+                {"tag": tag, "item_id": {"$in": ids}}
+            ).to_list()
+        }
+        return [raw_doc_to_entity(d) for d in recent if str(d.id) not in have][:limit]
+
+    async def save(self, tag: str, vectors: dict[str, list[float]]) -> None:
+        for item_id, vector in vectors.items():
+            doc = await RawItemDocument.get(PydanticObjectId(item_id))
+            if doc is None:
+                continue
+            await EmbeddingDocument.find_one(
+                EmbeddingDocument.item_id == item_id, EmbeddingDocument.tag == tag
+            ).upsert(
+                Set(
+                    {
+                        EmbeddingDocument.vector: vector,
+                        EmbeddingDocument.collected_at: doc.collected_at,
+                    }
+                ),
+                on_insert=EmbeddingDocument(
+                    item_id=item_id, tag=tag, vector=vector, collected_at=doc.collected_at
+                ),
+            )
+
+    async def load(self, tag: str, limit: int) -> list[tuple[str, list[float]]]:
+        docs = (
+            await EmbeddingDocument.find(EmbeddingDocument.tag == tag)
+            .sort(-EmbeddingDocument.collected_at)
+            .limit(limit)
+            .to_list()
+        )
+        return [(d.item_id, list(d.vector)) for d in docs]
 
 
 class MongoIngestRunRepository:

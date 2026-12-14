@@ -117,6 +117,24 @@ class InMemoryDiscoveryRepository:
             self._items[discovery_id] = replace(existing, deep_dive=text)
 
 
+class InMemoryEmbeddingStore:
+    def __init__(self, raw_items: "InMemoryRawItemRepository") -> None:
+        self._raw_items = raw_items
+        self._vectors: dict[tuple[str, str], list[float]] = {}
+
+    async def missing(self, tag: str, window: int, limit: int) -> Sequence[RawItemRecord]:
+        recent = await self._raw_items.list_recent(window)
+        return [i for i in recent if (tag, i.id) not in self._vectors][:limit]
+
+    async def save(self, tag: str, vectors: dict[str, list[float]]) -> None:
+        for item_id, vector in vectors.items():
+            self._vectors[(tag, item_id)] = vector
+
+    async def load(self, tag: str, limit: int) -> list[tuple[str, list[float]]]:
+        recent = await self._raw_items.list_recent(limit)
+        return [(i.id, self._vectors[(tag, i.id)]) for i in recent if (tag, i.id) in self._vectors]
+
+
 class InMemoryIngestRunRepository:
     def __init__(self) -> None:
         self._runs: list[IngestRunRecord] = []

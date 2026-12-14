@@ -28,6 +28,8 @@ class FeedItemOut(BaseModel):
     # Local search only: which query words matched, and where (title, tags, text).
     matched: list[str] = Field(default_factory=list)
     matched_in: list[str] = Field(default_factory=list)
+    # Local search: "keyword", "meaning" (found by meaning only) or "both".
+    match_via: str = ""
 
 
 class FeedResponse(BaseModel):

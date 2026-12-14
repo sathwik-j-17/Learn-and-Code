@@ -54,6 +54,18 @@ describe('DiscoveryCard', () => {
     expect(screen.getByText('Matched agent in title, tags')).toBeInTheDocument()
   })
 
+  it('says so when a search result was found by meaning only', () => {
+    render(
+      <DiscoveryCard
+        item={{ ...sampleItem, matched: [], match_via: 'meaning' }}
+        selected={false}
+        onSelect={() => {}}
+      />,
+    )
+    expect(screen.getByText('Related by meaning')).toBeInTheDocument()
+    expect(screen.queryByText(/Matched/)).not.toBeInTheDocument()
+  })
+
   it('has no summary-ready badge any more', () => {
     render(
       <DiscoveryCard

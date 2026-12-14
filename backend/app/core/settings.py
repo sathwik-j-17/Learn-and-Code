@@ -41,6 +41,20 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
     gemini_model: str = "gemini-2.5-flash-lite"
+    # Meaning-based search (optional): needs GEMINI_API_KEY (free tier). Without it, or with
+    # EMBEDDINGS_ENABLED=false, search uses keywords only. Vectors live in their own collection.
+    embeddings_enabled: bool = True
+    gemini_embedding_model: str = "gemini-embedding-001"
+    gemini_embedding_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    embedding_dimensions: int = 256
+    # Items embedded per ingest run (newest first), and a hard cap on texts embedded per UTC day
+    # (items plus searches) so the free quota is never exceeded.
+    embed_max_per_run: int = 200
+    embed_daily_cap: int = 800
+    # Cosine similarity a meaning-only result must reach, and how many newest vectors are kept
+    # in memory for search.
+    semantic_min_similarity: float = 0.6
+    semantic_index_size: int = 3000
     openrouter_api_key: str = ""
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_model: str = "openai/gpt-oss-20b:free"

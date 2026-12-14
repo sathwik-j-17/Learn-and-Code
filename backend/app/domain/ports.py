@@ -33,6 +33,38 @@ class LlmClient(Protocol):
         ...
 
 
+class Embedder(Protocol):
+    """Turns text into unit vectors for meaning-based search (optional: no key, no embedder)."""
+
+    model: str
+
+    @property
+    def tag(self) -> str:
+        """Model and size: only vectors with the same tag can be compared."""
+        ...
+
+    async def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+        ...
+
+    async def embed_query(self, text: str) -> list[float]:
+        ...
+
+
+class EmbeddingStore(Protocol):
+    """Where item vectors live (a collection of their own, so feed reads never carry them)."""
+
+    async def missing(self, tag: str, window: int, limit: int) -> Sequence[RawItemRecord]:
+        """Newest items among the latest `window` that have no vector for `tag` yet."""
+        ...
+
+    async def save(self, tag: str, vectors: dict[str, list[float]]) -> None:
+        ...
+
+    async def load(self, tag: str, limit: int) -> list[tuple[str, list[float]]]:
+        """(item id, vector) for the newest `limit` items that have one."""
+        ...
+
+
 class PromptGuard(Protocol):
     """Second-opinion prompt-injection classifier. None means "could not tell"."""
 

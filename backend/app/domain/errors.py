@@ -32,3 +32,7 @@ def find_rate_limit(exc: BaseException | None) -> LlmRateLimitedError | None:
         seen.add(id(exc))
         exc = exc.__cause__ or exc.__context__
     return None
+
+
+class EmbeddingError(RuntimeError):
+    """The embedding provider failed or its daily cap is used up. Search falls back to keywords."""
