@@ -33,6 +33,38 @@ LAB_FEEDS: dict[str, tuple[str, SourceType, str, bool]] = {
         "https://engineering.fb.com/feed/",
         True,
     ),
+    # Added Dec 2026 for search coverage (each feed answered HTTP 200 when checked on 14 Dec 2026).
+    # Mixed-topic feeds keep AI-relevant posts only.
+    "nvidia_blog": (
+        "NVIDIA Technical Blog",
+        SourceType.NVIDIA_BLOG,
+        "https://developer.nvidia.com/blog/feed/",
+        True,
+    ),
+    "microsoft_research_blog": (
+        "Microsoft Research",
+        SourceType.MICROSOFT_RESEARCH_BLOG,
+        "https://www.microsoft.com/en-us/research/feed/",
+        True,
+    ),
+    "aws_ml_blog": (
+        "AWS Machine Learning Blog",
+        SourceType.AWS_ML_BLOG,
+        "https://aws.amazon.com/blogs/machine-learning/feed/",
+        False,
+    ),
+    "bair_blog": (
+        "Berkeley AI Research",
+        SourceType.BAIR_BLOG,
+        "https://bair.berkeley.edu/blog/feed.xml",
+        False,
+    ),
+    "simon_willison_blog": (
+        "Simon Willison's Weblog",
+        SourceType.SIMON_WILLISON_BLOG,
+        "https://simonwillison.net/atom/everything/",
+        True,
+    ),
 }
 
 

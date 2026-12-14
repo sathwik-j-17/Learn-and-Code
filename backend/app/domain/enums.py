@@ -18,6 +18,13 @@ class SourceType(str, Enum):
     DEEPMIND_BLOG = "deepmind_blog"
     GOOGLE_RESEARCH_BLOG = "google_research_blog"
     META_ENGINEERING = "meta_engineering"
+    NVIDIA_BLOG = "nvidia_blog"
+    MICROSOFT_RESEARCH_BLOG = "microsoft_research_blog"
+    AWS_ML_BLOG = "aws_ml_blog"
+    BAIR_BLOG = "bair_blog"
+    SIMON_WILLISON_BLOG = "simon_willison_blog"
+    # Results of the optional Tavily web search (never collected on a schedule).
+    WEB_SEARCH = "web_search"
 
 
 class FeedSection(str, Enum):
