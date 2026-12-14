@@ -41,6 +41,19 @@ describe('DiscoveryCard', () => {
     expect(onSelect).toHaveBeenCalledWith('1')
   })
 
+  it('marks the search words and says where they matched', () => {
+    const { container } = render(
+      <DiscoveryCard
+        item={{ ...sampleItem, matched: ['agent'], matched_in: ['title', 'tags'] }}
+        selected={false}
+        onSelect={() => {}}
+        highlight={['agent']}
+      />,
+    )
+    expect(container.querySelector('.card__title mark')).toHaveTextContent('agent')
+    expect(screen.getByText('Matched agent in title, tags')).toBeInTheDocument()
+  })
+
   it('has no summary-ready badge any more', () => {
     render(
       <DiscoveryCard

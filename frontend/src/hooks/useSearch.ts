@@ -1,6 +1,17 @@
 import { useState } from 'react'
 import { ApiError, searchLocal, searchWeb } from '../api/client'
-import type { FeedItem, SearchResponse } from '../types/discovery'
+import type { FeedFilter, FeedItem, SearchResponse } from '../types/discovery'
+
+/** What the last local search understood, for the line above the results. */
+export interface SearchInfo {
+  /** What was searched for, e.g. `rag`. */
+  terms: string[]
+  /** Filler words that were left out ("how", "does", "work"). */
+  ignored: string[]
+  /** The text looks like a question: offer to hand it to Ask AI. */
+  isQuestion: boolean
+  mode: 'local' | 'web'
+}
 
 /**
  * Search the radar's own items first. Fresh results from HF Hub, arXiv, Hacker News and
@@ -11,18 +22,32 @@ export function useSearch(onResults: (items: FeedItem[]) => void, onClear: () =>
   const [active, setActive] = useState<string | null>(null)
   const [busy, setBusy] = useState<'local' | 'web' | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  const [info, setInfo] = useState<SearchInfo | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [kind, setKindState] = useState<FeedFilter>('all')
+  const [sinceDays, setSinceDaysState] = useState<number | null>(null)
 
-  async function run(kind: 'local' | 'web') {
-    const q = (kind === 'web' && active ? active : query).trim()
+  async function run(
+    mode: 'local' | 'web',
+    override: { kind?: FeedFilter; sinceDays?: number | null } = {},
+  ) {
+    // Web search and filter changes act on the search already on screen, not on edits in the box.
+    const refine = override.kind !== undefined || override.sinceDays !== undefined
+    const q = ((mode === 'web' || refine) && active ? active : query).trim()
     if (q.length < 2 || busy) return
-    setBusy(kind)
+    const useKind = override.kind ?? kind
+    const useSince = override.sinceDays !== undefined ? override.sinceDays : sinceDays
+    setBusy(mode)
     setError(null)
     try {
-      const res: SearchResponse = kind === 'web' ? await searchWeb(q) : await searchLocal(q)
+      const res: SearchResponse =
+        mode === 'web'
+          ? await searchWeb(q)
+          : await searchLocal(q, { kind: useKind, sinceDays: useSince })
       setActive(q)
       onResults(res.items)
       setNote(describe(res))
+      setInfo(toInfo(res))
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
         setError(err.message || 'Too many searches. Try again in a minute.')
@@ -34,18 +59,60 @@ export function useSearch(onResults: (items: FeedItem[]) => void, onClear: () =>
     }
   }
 
+  /** Change the type filter; re-runs the current search when one is on screen. */
+  function setKind(next: FeedFilter) {
+    setKindState(next)
+    if (active) void run('local', { kind: next })
+  }
+
+  function setSinceDays(next: number | null) {
+    setSinceDaysState(next)
+    if (active) void run('local', { sinceDays: next })
+  }
+
   function clear() {
     setQuery('')
     setActive(null)
     setNote(null)
+    setInfo(null)
     setError(null)
+    setKindState('all')
+    setSinceDaysState(null)
     onClear()
   }
 
-  return { query, setQuery, active, busy, note, error, run, clear }
+  // Words to mark in the results: the understood terms, never the filler.
+  const highlights = info && info.mode === 'local' ? info.terms.flatMap((t) => t.replace(/[“”]/g, '').split(/\s+/)) : []
+
+  return {
+    highlights,
+    query,
+    setQuery,
+    active,
+    busy,
+    note,
+    info,
+    error,
+    run,
+    clear,
+    kind,
+    setKind,
+    sinceDays,
+    setSinceDays,
+  }
 }
 
 export type SearchState = ReturnType<typeof useSearch>
+
+function toInfo(res: SearchResponse): SearchInfo {
+  const seen = res.interpreted
+  return {
+    terms: seen ? [...seen.phrases.map((p) => `“${p}”`), ...seen.terms] : [res.query],
+    ignored: seen?.ignored ?? [],
+    isQuestion: seen?.is_question ?? false,
+    mode: res.mode,
+  }
+}
 
 function describe(res: SearchResponse): string {
   if (res.mode === 'web') {
@@ -57,7 +124,9 @@ function describe(res: SearchResponse): string {
       (failed.length ? `. Unavailable right now: ${failed.join(', ')}.` : '.')
     )
   }
+  const seen = toInfo(res)
+  const what = seen.terms.join(' ')
   return res.count
-    ? `${res.count} saved post(s) match “${res.query}”. Not what you need? Search the web.`
-    : `Nothing saved matches “${res.query}” yet. Try Search the web.`
+    ? `${res.count} saved post(s) match ${what}. Not what you need? Search the web.`
+    : `Nothing saved matches ${what} yet. Try Search the web.`
 }

@@ -31,7 +31,7 @@ function Harness({
   return (
     <>
       <Omnibox search={search} onAsk={onAsk} />
-      <ResultsBar search={search} />
+      <ResultsBar search={search} onAsk={onAsk} />
     </>
   )
 }
@@ -61,7 +61,7 @@ describe('Omnibox with results bar', () => {
     expect(screen.queryByRole('button', { name: 'Search the web' })).toBeNull()
     await user.type(screen.getByLabelText('Search posts, models and papers'), 'llama')
     await user.click(screen.getByRole('button', { name: 'Search' }))
-    expect(searchLocal).toHaveBeenCalledWith('llama')
+    expect(searchLocal).toHaveBeenCalledWith('llama', { kind: 'all', sinceDays: null })
     expect(searchWeb).not.toHaveBeenCalled()
     expect(await screen.findByText(/1 saved post/)).toBeInTheDocument()
 
@@ -120,5 +120,71 @@ describe('Omnibox with results bar', () => {
     await user.type(screen.getByLabelText('Search posts, models and papers'), 'llama')
     await user.click(screen.getByRole('button', { name: 'Search' }))
     expect(await screen.findByText('Too many searches. Try again in 40s.')).toBeInTheDocument()
+  })
+})
+
+describe('search v2 in the results bar', () => {
+  beforeEach(() => {
+    searchLocal.mockReset()
+    searchWeb.mockReset()
+  })
+
+  const answer = (overrides = {}) => ({
+    query: 'how does RAG work?',
+    items: [item],
+    count: 1,
+    mode: 'local',
+    cached: false,
+    sources: [],
+    interpreted: {
+      terms: ['rag'],
+      phrases: [],
+      ignored: ['how', 'does', 'work'],
+      recent: false,
+      popular: false,
+      is_question: true,
+      kinds: [],
+      since_days: null,
+    },
+    ...overrides,
+  })
+
+  it('says what it searched for, which words it ignored, and offers Ask AI for a question', async () => {
+    const user = userEvent.setup()
+    const onAsk = vi.fn()
+    searchLocal.mockResolvedValue(answer())
+    render(<Harness onResults={() => {}} onAsk={onAsk} />)
+    await user.type(screen.getByLabelText('Search posts, models and papers'), 'how does RAG work?')
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+
+    expect(await screen.findByText(/1 saved post\(s\) match rag/)).toBeInTheDocument()
+    expect(screen.getByText('Ignored common words: how, does, work')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Ask AI this question' }))
+    expect(onAsk).toHaveBeenCalledWith('how does RAG work?')
+  })
+
+  it('does not offer Ask AI for a plain keyword search', async () => {
+    const user = userEvent.setup()
+    searchLocal.mockResolvedValue(
+      answer({ interpreted: { ...answer().interpreted, ignored: [], is_question: false } }),
+    )
+    render(<Harness onResults={() => {}} onAsk={() => {}} />)
+    await user.type(screen.getByLabelText('Search posts, models and papers'), 'rag')
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    await screen.findByText(/1 saved post/)
+    expect(screen.queryByRole('button', { name: 'Ask AI this question' })).toBeNull()
+    expect(screen.queryByText(/Ignored common words/)).toBeNull()
+  })
+
+  it('re-runs the same search with the chosen time window', async () => {
+    const user = userEvent.setup()
+    searchLocal.mockResolvedValue(answer())
+    render(<Harness onResults={() => {}} onAsk={() => {}} />)
+    await user.type(screen.getByLabelText('Search posts, models and papers'), 'rag')
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    await screen.findByText(/1 saved post/)
+
+    await user.selectOptions(screen.getByRole('combobox'), 'Past week')
+    expect(searchLocal).toHaveBeenLastCalledWith('rag', { kind: 'all', sinceDays: 7 })
   })
 })

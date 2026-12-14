@@ -70,11 +70,29 @@ export function fetchFeed(filter: FeedFilter = 'all', limit = 20): Promise<FeedR
   return request<FeedResponse>(`/api/v1/feed?limit=${limit}&${FEED_QUERY[filter]}`)
 }
 
+export interface SearchOptions {
+  limit?: number
+  /** A type chip: the search only returns that type ("all" = no filter). */
+  kind?: FeedFilter
+  /** Only posts from the last N days. */
+  sinceDays?: number | null
+}
+
+const SEARCH_KINDS: Record<FeedFilter, string | null> = {
+  all: null,
+  paper: 'paper',
+  model: 'model',
+  repo: 'repo',
+  news: 'news,discussion',
+}
+
 /** Search saved items (no external calls). */
-export function searchLocal(q: string, limit = 20): Promise<SearchResponse> {
-  return request<SearchResponse>(
-    '/api/v1/search?q=' + encodeURIComponent(q) + '&limit=' + String(limit),
-  )
+export function searchLocal(q: string, options: SearchOptions = {}): Promise<SearchResponse> {
+  const params = new URLSearchParams({ q, limit: String(options.limit ?? 20) })
+  const kind = SEARCH_KINDS[options.kind ?? 'all']
+  if (kind) params.set('kind', kind)
+  if (options.sinceDays) params.set('since_days', String(options.sinceDays))
+  return request<SearchResponse>('/api/v1/search?' + params.toString())
 }
 
 /** "Search the web": fetch fresh results from HF, arXiv, HN and GitHub (explicit only). */
