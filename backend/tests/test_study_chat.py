@@ -192,3 +192,18 @@ async def test_prompt_guard_parses_scores_and_labels(content, expected):
 async def test_prompt_guard_errors_return_none():
     guard = GroqPromptGuard("k", transport=httpx.MockTransport(lambda r: httpx.Response(429)))
     assert await guard.is_attack("hello") is None
+
+
+async def test_only_cited_sources_are_listed(container):
+    for i, title in (("a", "LoRA adapters"), ("b", "LoRA rank study"), ("c", "LoRA merging")):
+        await container.raw_items.save(_item(i, title, "LoRA fine-tuning adapters rank."))
+    question = [ChatMessage(role="user", content="How does LoRA fine-tuning work?")]
+
+    cites_two = ScriptedLlm("<scope>in</scope>\nLoRA adds low-rank adapters [2].")
+    outcome = await StudyChat(container.raw_items, cites_two, top_k=3).execute(question)
+    assert outcome.context_chunks == 3
+    assert [s.n for s in outcome.sources] == [2]  # numbering still matches the [n] in the text
+
+    general = ScriptedLlm("<scope>in</scope>\nGeneral knowledge: LoRA trains small adapters.")
+    outcome = await StudyChat(container.raw_items, general, top_k=3).execute(question)
+    assert outcome.sources == []  # retrieved but not used: not shown as sources
