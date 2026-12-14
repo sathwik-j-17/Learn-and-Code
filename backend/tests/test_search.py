@@ -11,14 +11,20 @@ from app.application.search import LiveSearch
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def _mock_upstream(calls: list[str], fail: set[str] | None = None) -> httpx.MockTransport:
+def _mock_upstream(
+    calls: list[str], fail: set[str] | None = None, urls: list[httpx.URL] | None = None
+) -> httpx.MockTransport:
     fail = fail or set()
 
     def handler(request: httpx.Request) -> httpx.Response:
         host = request.url.host
         calls.append(host)
+        if urls is not None:
+            urls.append(request.url)
         if host in fail:
             return httpx.Response(503)
+        if host == "huggingface.co" and request.url.path == "/api/papers/search":
+            return httpx.Response(200, text=(FIXTURES / "hf_daily_papers.json").read_text())
         if host == "huggingface.co":
             return httpx.Response(200, text=(FIXTURES / "hf_models.json").read_text())
         if host == "export.arxiv.org":
@@ -32,8 +38,13 @@ def _mock_upstream(calls: list[str], fail: set[str] | None = None) -> httpx.Mock
     return httpx.MockTransport(handler)
 
 
-def _live(container, calls: list[str], fail: set[str] | None = None) -> LiveSearch:
-    http = HttpxFetcher(transport=_mock_upstream(calls, fail))
+def _live(
+    container,
+    calls: list[str],
+    fail: set[str] | None = None,
+    urls: list[httpx.URL] | None = None,
+) -> LiveSearch:
+    http = HttpxFetcher(transport=_mock_upstream(calls, fail, urls))
     sources = build_live_sources(http, per_source=3, arxiv_gate=RateGate(0))
     return LiveSearch(sources, container.raw_items, ttl_seconds=600)
 
@@ -66,7 +77,14 @@ async def test_web_search_fetches_all_sources_stores_and_dedupes(client: AsyncCl
     assert first.status_code == 200
     body = first.json()
     assert body["mode"] == "web" and body["cached"] is False and body["count"] > 0
-    assert {s["name"] for s in body["sources"]} == {"hf_models", "arxiv", "hacker_news", "github"}
+    assert {s["name"] for s in body["sources"]} == {
+        "hf_papers",
+        "hf_models",
+        "hf_datasets",
+        "arxiv",
+        "hacker_news",
+        "github",
+    }
     assert all(s["status"] == "ok" for s in body["sources"])
     assert sorted(set(calls)) == [
         "api.github.com",
@@ -74,12 +92,14 @@ async def test_web_search_fetches_all_sources_stores_and_dedupes(client: AsyncCl
         "hn.algolia.com",
         "huggingface.co",
     ]
-    stored = await container.raw_items.list_recent(500)
+    stored = list(container.raw_items._items.values())
     assert len(stored) == body["count"]
+    assert {i["origin"] for i in body["items"]} == {"web"}
     # Saved items get rules-based keywords and are now found by local search.
     assert any(r.extra.get("keywords") for r in stored)
-    local = (await client.get("/api/v1/search", params={"q": stored[0].title.split()[0]})).json()
-    assert local["count"] >= 1
+    word = next(w for w in stored[0].title.split() if len(w) >= 4 and w.isalpha())
+    local = (await client.get("/api/v1/search", params={"q": word})).json()
+    assert local["count"] >= 1  # web results are searchable after they are stored
 
     # Same query again: served from the cache, no upstream calls, no new rows.
     calls.clear()
@@ -89,7 +109,7 @@ async def test_web_search_fetches_all_sources_stores_and_dedupes(client: AsyncCl
 
     # A different query hitting the same upstream items dedupes like collection.
     await client.post("/api/v1/search/web", params={"q": "llama models"})
-    assert len(await container.raw_items.list_recent(500)) == len(stored)
+    assert len(container.raw_items._items) == len(stored)
 
 
 async def test_web_search_reports_failed_sources_and_keeps_the_rest(client: AsyncClient, container):

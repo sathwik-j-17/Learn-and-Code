@@ -17,6 +17,7 @@ from app.application.embeddings import SemanticSearch
 from app.application.ingest import store_item
 from app.domain.entities import RawItemRecord, utc_now
 from app.domain.enums import kind_for
+from app.domain.errors import QuotaExceededError
 from app.domain.ports import RawItemRepository
 from app.domain.query import ParsedQuery, parse_query
 from app.domain.relevance import Hit, rank_candidates
@@ -136,7 +137,7 @@ def _passes(record: RawItemRecord, filters: SearchFilters, now: datetime) -> boo
 @dataclass
 class SourceOutcome:
     name: str
-    status: str  # "ok" | "error" | "timeout"
+    status: str  # "ok" | "error" | "timeout" | "limit" (free-tier allowance used up)
     found: int = 0
     created: int = 0
 
@@ -191,8 +192,11 @@ class LiveSearch:
 
     async def _fan_out(self, q: str) -> LiveSearchResult:
         names = list(self._sources)
+        parsed = parse_query(q)
+        if parsed.is_empty:
+            return LiveSearchResult(q)
         results = await asyncio.gather(
-            *(asyncio.wait_for(self._sources[n](q), self._timeout) for n in names),
+            *(asyncio.wait_for(self._sources[n](parsed), self._timeout) for n in names),
             return_exceptions=True,
         )
         items: list[RawItemRecord] = []
@@ -200,6 +204,9 @@ class LiveSearch:
         seen: set[str] = set()
         for name, result in zip(names, results, strict=True):
             if isinstance(result, BaseException):
+                if isinstance(result, QuotaExceededError):
+                    outcomes.append(SourceOutcome(name, "limit"))
+                    continue
                 status = "timeout" if isinstance(result, TimeoutError) else "error"
                 logger.warning("live_search source=%s failed: %s", name, type(result).__name__)
                 outcomes.append(SourceOutcome(name, status))
@@ -207,7 +214,7 @@ class LiveSearch:
             outcome = SourceOutcome(name, "ok", found=len(result))
             for collected in result:
                 try:
-                    record, created = await store_item(self._raw_items, collected)
+                    record, created = await store_item(self._raw_items, collected, origin="web")
                 except Exception:  # noqa: BLE001
                     logger.exception("live_search could not store an item from %s", name)
                     continue

@@ -31,6 +31,8 @@ export interface FeedItem {
   matched_in?: Array<'title' | 'tags' | 'text'>
   /** Local search: found by keywords, by meaning only, or both. */
   match_via?: '' | 'keyword' | 'meaning' | 'both'
+  /** "web" = stored by a web search: findable here, but never part of the home feed. */
+  origin?: 'collected' | 'web'
 }
 
 export interface FeedResponse {
@@ -152,5 +154,28 @@ export interface SearchResponse {
   count: number
   mode: 'local' | 'web'
   cached: boolean
+  /** status: ok | error | timeout | limit (a free-tier allowance is used up) */
   sources: Array<{ name: string; status: string; found: number; created: number }>
+}
+
+/** A metered free-tier web source: "used" of "cap" requests this "period". */
+export interface WebQuota {
+  name: string
+  used: number
+  cap: number
+  period: 'month' | 'day'
+}
+
+export interface RelatedPaper {
+  title: string
+  url: string
+  year: number | null
+  citations: number | null
+  tldr: string
+}
+
+/** status: ok | off (no key on the server) | none (not an arXiv paper) | limit | error */
+export interface RelatedPapersResponse {
+  status: string
+  papers: RelatedPaper[]
 }

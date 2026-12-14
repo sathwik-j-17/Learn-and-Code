@@ -601,6 +601,40 @@ mark {
   overflow-wrap: anywhere;
 }
 
+.related__list {
+  list-style: none;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.related {
+  margin-top: 1rem;
+}
+
+.related__list a {
+  color: var(--accent-ink);
+  overflow-wrap: anywhere;
+}
+
+.related__meta,
+.related__tldr {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.card__metric--web {
+  font-style: italic;
+}
+
+.results-bar__quota {
+  margin: 0.5rem 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
 .detail__deeper {
   border: 1px solid var(--line);
   border-radius: 999px;

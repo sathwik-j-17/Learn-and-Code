@@ -156,6 +156,16 @@ class Settings(BaseSettings):
     web_search_per_source: int = 5
     web_search_timeout_seconds: float = 10.0
 
+    # Optional free-tier extras, both off without a key. Tavily's free plan is 1,000 credits a
+    # month and a basic search costs 1, so the cap stays under that. Semantic Scholar's free
+    # key allows about 1 request a second; the daily cap is our own limit.
+    tavily_api_key: str = ""
+    tavily_monthly_cap: int = 800
+    tavily_max_results: int = 5
+    semantic_scholar_api_key: str = ""
+    semantic_scholar_daily_cap: int = 500
+    related_papers_count: int = 5
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]

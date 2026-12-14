@@ -53,6 +53,9 @@ class RawItemRecord:
     extra: dict[str, str] = field(default_factory=dict)
     full_text: str = ""
     """Article body fetched lazily (on first summary/chat) when the extract is thin."""
+    origin: str = "collected"
+    """"collected" (scheduled collection, feeds the home feed) or "web" (stored by a reader's
+    web search: searchable, but kept out of the feed and the library chat pool)."""
 
     @property
     def summary_status(self) -> SummaryStatus:

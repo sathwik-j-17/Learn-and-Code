@@ -98,10 +98,15 @@ class RawItemRepository(Protocol):
     async def set_full_text(self, item_id: str, full_text: str) -> None:
         ...
 
+    async def set_origin(self, item_id: str, origin: str) -> None:
+        ...
+
     async def get(self, item_id: str) -> RawItemRecord | None:
         ...
 
     async def list_recent(self, limit: int) -> Sequence[RawItemRecord]:
+        """Newest collected items, the pool for the feed and the library chat. Items stored
+        by a reader's web search (origin "web") are left out."""
         ...
 
     async def search(self, query: str, limit: int) -> Sequence[RawItemRecord]:

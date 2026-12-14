@@ -43,6 +43,7 @@ _RAW_FIELDS = (
     "tags",
     "extra",
     "full_text",
+    "origin",
 )
 
 
@@ -95,13 +96,22 @@ class MongoRawItemRepository:
         doc.full_text = full_text
         await doc.save()
 
+    async def set_origin(self, item_id: str, origin: str) -> None:
+        doc = await self._get_doc(item_id)
+        if doc is None:
+            return
+        doc.origin = origin
+        await doc.save()
+
     async def get(self, item_id: str) -> RawItemRecord | None:
         doc = await self._get_doc(item_id)
         return raw_doc_to_entity(doc) if doc else None
 
     async def list_recent(self, limit: int) -> Sequence[RawItemRecord]:
+        # Web-search results are searchable but never part of the feed pool. $ne also
+        # matches documents saved before the field existed.
         docs = (
-            await RawItemDocument.find_all()
+            await RawItemDocument.find({"origin": {"$ne": "web"}})
             .sort(-RawItemDocument.collected_at)
             .limit(limit)
             .to_list()

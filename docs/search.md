@@ -47,3 +47,43 @@ Set `GEMINI_API_KEY` (free tier) and search also finds posts by meaning ("embedd
   cap falls back to keyword results. The key is sent in a header and is never logged.
 - **Privacy**: Google's pricing page says free-tier content may be used to improve its products. Only public
   post text and the reader's search text are sent.
+
+
+## Sources
+
+**Collected hourly** (searched locally, no live call): Hugging Face daily papers, HF blog, OpenAI,
+Google DeepMind, Google Research, Engineering at Meta, NVIDIA Technical Blog, Microsoft Research, AWS
+Machine Learning Blog, Berkeley AI Research (BAIR), Simon Willison's Weblog, arXiv, Hacker News, GitHub,
+and trending HF models, datasets and Spaces. Mixed-topic feeds (NVIDIA, Microsoft Research, Simon
+Willison, Google Research, Meta) keep only AI-relevant posts. Turn any off with `ENABLED_SOURCES`.
+
+**"Search the web"** (only when the reader presses the button) sends each source its own short keyword
+query, not the whole sentence (filler words and type words like "papers" are dropped, at most 5 words):
+
+| Source | Query |
+| --- | --- |
+| Hugging Face papers | keywords, relevance order (tried before arXiv) |
+| Hugging Face models / datasets | keywords; models by trend score, or newest for "latest" |
+| arXiv | `all:a AND all:b`; submission date order for "latest" |
+| Hacker News | keywords, stories with 20+ points; by date for "latest" |
+| GitHub | keywords in name, description, topics; pushed in the last year; stars, or updated for "latest" |
+| Tavily (optional) | the typed question, basic depth |
+
+Results are stored with `origin = "web"`: they are found by later searches and labelled "From web
+search", but never enter the home feed or the library chat pool. If scheduled collection later finds the
+same item it joins the feed.
+
+### Optional free-tier extras (off until a key is set)
+
+- **Tavily** (`TAVILY_API_KEY`): a fifth source behind the button. The free plan is 1,000 credits a
+  month and a basic search is 1 credit. `TAVILY_MONTHLY_CAP` (800) is counted in the ledger *before* each
+  call, per UTC month, and the page shows "used of cap". At the cap the source reports a used-up
+  allowance and the rest of the search carries on. Auto parameters are off because they can switch to the
+  2-credit depth. Create the account and key yourself at tavily.com.
+- **Semantic Scholar** (`SEMANTIC_SCHOLAR_API_KEY`): a "Related papers" list on paper cards, from the
+  Recommendations API (`/papers/forpaper/arXiv:<id>`), cached 24 hours per paper, paced to 1 call a
+  second, capped at `SEMANTIC_SCHOLAR_DAILY_CAP` (500) a day. Without a key the keyless shared pool
+  answers 429 too often to rely on, so the box stays hidden. Free keys come from Semantic Scholar's
+  request form.
+- The counters live in the existing `llm_daily_usage` collection under keys such as `tavily:2026-12`
+  (it expires rows after 40 days).
