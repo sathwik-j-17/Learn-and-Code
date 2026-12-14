@@ -927,6 +927,7 @@ mark {
 }
 
 .chat__sources a {
+  color: var(--accent-ink);
   overflow-wrap: anywhere;
 }
 
