@@ -76,6 +76,11 @@ class RawItemRepository(Protocol):
         """Full-text search over title, keywords, tags and extract (best match first)."""
         ...
 
+    async def search_partial(self, terms: Sequence[str], limit: int) -> Sequence[RawItemRecord]:
+        """Items whose title or tags contain any term as part of a word (gemma -> MedGemma).
+        Candidates only: the caller ranks them."""
+        ...
+
 
 class DiscoveryRepository(Protocol):
     """Cache of generated explanations, one per raw item."""

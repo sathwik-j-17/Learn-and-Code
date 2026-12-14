@@ -25,6 +25,9 @@ class FeedItemOut(BaseModel):
     tldr: str = ""
     read_minutes: int = 1
     card_tags: list[str] = Field(default_factory=list)
+    # Local search only: which query words matched, and where (title, tags, text).
+    matched: list[str] = Field(default_factory=list)
+    matched_in: list[str] = Field(default_factory=list)
 
 
 class FeedResponse(BaseModel):
@@ -40,6 +43,19 @@ class SearchSourceOut(BaseModel):
     created: int = 0
 
 
+class SearchInterpretationOut(BaseModel):
+    """How the query was understood, so the page can say what it searched for."""
+
+    terms: list[str] = Field(default_factory=list)
+    phrases: list[str] = Field(default_factory=list)
+    ignored: list[str] = Field(default_factory=list)
+    recent: bool = False
+    popular: bool = False
+    is_question: bool = False
+    kinds: list[str] = Field(default_factory=list)  # filter given in the request
+    since_days: int | None = None
+
+
 class SearchResponse(BaseModel):
     """Local search (GET /api/v1/search) or "Search the web" (POST /api/v1/search/web)."""
 
@@ -49,6 +65,7 @@ class SearchResponse(BaseModel):
     mode: str = "local"  # "local" | "web"
     cached: bool = False
     sources: list[SearchSourceOut] = Field(default_factory=list)
+    interpreted: SearchInterpretationOut | None = None  # local mode only
 
 
 class DiscoveryOut(BaseModel):

@@ -122,3 +122,76 @@ async def test_concurrent_identical_queries_share_one_fan_out(container):
     live = _live(container, calls)
     await asyncio.gather(live.execute("mcp"), live.execute("MCP"))
     assert calls.count("hn.algolia.com") == 1
+
+
+async def test_search_explains_how_it_understood_the_query(client: AsyncClient, container):
+    await client.post("/api/v1/pipeline/run")
+    feed = (await client.get("/api/v1/feed", params={"limit": 50})).json()["items"]
+    word = feed[0]["title"].split()[0].strip("-:,.").lower()
+    response = await client.get("/api/v1/search", params={"q": f"how does {word} work?"})
+    body = response.json()
+    assert body["interpreted"]["terms"] == [word]
+    assert {"how", "does", "work"} <= set(body["interpreted"]["ignored"])
+    assert body["interpreted"]["is_question"] is True
+    first = body["items"][0]
+    assert word in first["matched"] and first["matched_in"]
+
+
+async def test_search_filters_by_kind_and_age(client: AsyncClient, container):
+    from datetime import timedelta
+
+    from app.domain.entities import RawItemRecord, utc_now
+    from app.domain.enums import ProcessingStatus, SourceType
+
+    def record(item_id: str, source: SourceType, days: int) -> RawItemRecord:
+        return RawItemRecord(
+            id=item_id,
+            source_name="s",
+            source_type=source,
+            title=f"Zebra index {item_id}",
+            url=f"https://e.com/{item_id}",
+            extracted_content="",
+            content_hash=item_id,
+            processing_status=ProcessingStatus.COLLECTED,
+            collected_at=utc_now() - timedelta(days=days),
+        )
+
+    await container.raw_items.save(record("paper-new", SourceType.ARXIV, 1))
+    await container.raw_items.save(record("repo-new", SourceType.GITHUB_SEARCH, 1))
+    await container.raw_items.save(record("paper-old", SourceType.ARXIV, 400))
+
+    def ids(body):
+        return {i["id"] for i in body["items"]}
+
+    everything = (await client.get("/api/v1/search", params={"q": "zebra"})).json()
+    assert ids(everything) == {"paper-new", "repo-new", "paper-old"}
+    repos = (await client.get("/api/v1/search", params={"q": "zebra", "kind": "repo"})).json()
+    assert ids(repos) == {"repo-new"} and repos["interpreted"]["kinds"] == ["repo"]
+    recent = (await client.get("/api/v1/search", params={"q": "zebra", "since_days": 30})).json()
+    assert ids(recent) == {"paper-new", "repo-new"} and recent["interpreted"]["since_days"] == 30
+    bad_kind = await client.get("/api/v1/search", params={"q": "zebra", "kind": "nope"})
+    assert bad_kind.status_code == 422
+    bad_days = await client.get("/api/v1/search", params={"q": "zebra", "since_days": 0})
+    assert bad_days.status_code == 422
+
+
+async def test_search_finds_part_of_a_name(container):
+    from app.application.search import LocalSearch
+    from app.domain.entities import RawItemRecord, utc_now
+    from app.domain.enums import ProcessingStatus, SourceType
+
+    await container.raw_items.save(
+        RawItemRecord(
+            id="med",
+            source_name="HF",
+            source_type=SourceType.HF_MODELS,
+            title="google/medgemma-2",
+            url="https://huggingface.co/google/medgemma-2",
+            extracted_content="Medical model.",
+            content_hash="m",
+            processing_status=ProcessingStatus.COLLECTED,
+            collected_at=utc_now(),
+        )
+    )
+    result = await LocalSearch(container.raw_items).execute("gemma")
+    assert [h.record.id for h in result.hits] == ["med"]

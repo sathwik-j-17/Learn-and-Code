@@ -72,6 +72,17 @@ class InMemoryRawItemRepository:
         return [item for _, _, item in scored[:limit]]
 
 
+    async def search_partial(self, terms: Sequence[str], limit: int) -> Sequence[RawItemRecord]:
+        wanted = [t.lower() for t in terms if t]
+        found = [
+            item
+            for item in self._items.values()
+            if any(t in f"{item.title} {' '.join(item.tags)}".lower() for t in wanted)
+        ]
+        found.sort(key=lambda i: i.collected_at, reverse=True)
+        return found[:limit]
+
+
 class InMemoryDiscoveryRepository:
     def __init__(self) -> None:
         self._items: dict[str, RankedDiscovery] = {}
