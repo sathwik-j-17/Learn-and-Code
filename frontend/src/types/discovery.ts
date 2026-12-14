@@ -29,6 +29,8 @@ export interface FeedItem {
   /** Local search only: the query words that matched this post, and where. */
   matched?: string[]
   matched_in?: Array<'title' | 'tags' | 'text'>
+  /** Local search: found by keywords, by meaning only, or both. */
+  match_via?: '' | 'keyword' | 'meaning' | 'both'
 }
 
 export interface FeedResponse {
