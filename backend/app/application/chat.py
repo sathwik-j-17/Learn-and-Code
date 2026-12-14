@@ -343,6 +343,12 @@ def format_sources(items: Sequence[RawItemRecord], snippet_chars: int = 600) -> 
     return "\n\n".join(blocks)
 
 
+def _names_title(answer_tokens: str, title: str) -> bool:
+    """True when the answer (already tokenised and joined by spaces) contains the post's title."""
+    words = " ".join(tokenize(title))[:80].rstrip()
+    return len(words) >= 12 and words in answer_tokens
+
+
 class StudyChat:
     """Unified study assistant (library scope): any AI / ML / data / programming question,
     answered with the radar's own items as numbered, cited sources, or labelled general
@@ -387,14 +393,16 @@ class StudyChat:
             reply.content, {i.url for i in picked}, max_citation=len(picked)
         )
         reply.content = answer
-        # List only the sources the answer cites. The retriever always hands the model its
-        # best few items, so for a general question (asyncio vs threads) most of them are
+        # List only the sources the answer cites by [n] or names by title (small models
+        # sometimes list posts by title instead of numbering them). The retriever always
+        # hands the model its best few items, so for a general question most of them are
         # unrelated, and showing them as sources would misattribute the answer.
         cited = {int(n) for n in re.findall(r"\[(\d{1,2})\]", answer)}
+        said = " ".join(tokenize(answer))
         sources = [
             ChatSource(n=n, item_id=i.id, title=i.title, url=i.url, source_name=i.source_name)
             for n, i in enumerate(picked, start=1)
-            if n in cited
+            if n in cited or _names_title(said, i.title)
         ]
         return ChatOutcome(
             reply=reply,
