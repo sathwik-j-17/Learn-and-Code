@@ -5,6 +5,7 @@ from app.adapters.persistence.mappers import draft_fields
 from app.domain.entities import DiscoveryDraft, IngestRunRecord, RankedDiscovery, RawItemRecord
 from app.domain.enums import ProcessingStatus
 from app.domain.hashing import canonicalize_url
+from app.domain.text import tokenize
 
 
 class InMemoryRawItemRepository:
@@ -53,6 +54,22 @@ class InMemoryRawItemRepository:
             reverse=True,
         )
         return items[:limit]
+
+    async def search(self, query: str, limit: int) -> Sequence[RawItemRecord]:
+        terms = set(tokenize(query))
+        scored = []
+        for item in self._items.values():
+            fields = (
+                (item.title, 10),
+                (item.extra.get("keywords", "").replace(",", " "), 6),
+                (" ".join(item.tags), 4),
+                (item.extracted_content, 1),
+            )
+            score = sum(w * len(terms & set(tokenize(text))) for text, w in fields)
+            if score:
+                scored.append((score, item.published_at or item.collected_at, item))
+        scored.sort(key=lambda t: (t[0], t[1]), reverse=True)
+        return [item for _, _, item in scored[:limit]]
 
 
 class InMemoryDiscoveryRepository:

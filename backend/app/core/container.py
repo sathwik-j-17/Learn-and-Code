@@ -18,12 +18,14 @@ from app.adapters.persistence import (
 )
 from app.adapters.ranking import CompositeRanker
 from app.adapters.ratelimit import SlidingWindowRateLimiter
+from app.adapters.search import build_live_sources
 from app.application.chat import ChatWithItem, StudyChat
 from app.application.dto import PipelineRunResult
 from app.application.ingest import RunIngest
 from app.application.list_feed import GetDiscovery, GetItem, ListFeed
 from app.application.locks import KeyedLocks
 from app.application.schedule import due_sources, parse_intervals
+from app.application.search import LiveSearch, LocalSearch
 from app.application.summarize import SummarizeItem
 from app.core.settings import Settings, get_settings
 from app.domain.entities import IngestRunRecord, utc_now
@@ -58,6 +60,9 @@ class AppContainer:
     usage: UsageTracker = field(default_factory=UsageTracker)
     chat_limiter: SlidingWindowRateLimiter | None = None
     summary_limiter: SlidingWindowRateLimiter | None = None
+    search_limiter: SlidingWindowRateLimiter | None = None
+    web_search_limiter: SlidingWindowRateLimiter | None = None
+    live_search: LiveSearch | None = None
     ingest_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     ingest_runs: IngestRunRepository = field(default_factory=InMemoryIngestRunRepository)
     prompt_guard: PromptGuard | None = None
@@ -68,6 +73,17 @@ class AppContainer:
                 [
                     (self.settings.chat_rate_limit_per_minute, 60),
                     (self.settings.chat_rate_limit_per_day, 86_400),
+                ]
+            )
+        if self.search_limiter is None:
+            self.search_limiter = SlidingWindowRateLimiter(
+                [(self.settings.search_rate_limit_per_minute, 60)]
+            )
+        if self.web_search_limiter is None:
+            self.web_search_limiter = SlidingWindowRateLimiter(
+                [
+                    (self.settings.web_search_rate_limit_per_minute, 60),
+                    (self.settings.web_search_rate_limit_per_day, 86_400),
                 ]
             )
         if self.summary_limiter is None:
@@ -190,6 +206,9 @@ class AppContainer:
             top_k=self.settings.study_chat_top_k,
         )
 
+    def local_search(self) -> LocalSearch:
+        return LocalSearch(raw_items=self.raw_items)
+
     def get_discovery(self) -> GetDiscovery:
         return GetDiscovery(discoveries=self.discoveries)
 
@@ -208,14 +227,21 @@ def build_container(settings: Settings | None = None) -> AppContainer:
         timeout_seconds=cfg.http_timeout_seconds,
         host_tokens={"huggingface.co": cfg.hf_token, "api.github.com": cfg.github_token},
     )
+    raw_items = MongoRawItemRepository()
     return AppContainer(
         settings=cfg,
+        live_search=LiveSearch(
+            build_live_sources(http, per_source=cfg.web_search_per_source),
+            raw_items,
+            ttl_seconds=cfg.web_search_cache_minutes * 60,
+            timeout_seconds=cfg.web_search_timeout_seconds,
+        ),
         collectors=build_collectors(cfg, http),
         fetcher=HttpArticleFetcher(
             HttpxFetcher(timeout_seconds=cfg.http_timeout_seconds, max_bytes=3_000_000),
             check_public=cfg.article_fetch_block_private,
         ),
-        raw_items=MongoRawItemRepository(),
+        raw_items=raw_items,
         discoveries=MongoDiscoveryRepository(),
         ingest_runs=MongoIngestRunRepository(),
         llm=build_llm_client(cfg, usage, ledger=MongoTokenLedger()),

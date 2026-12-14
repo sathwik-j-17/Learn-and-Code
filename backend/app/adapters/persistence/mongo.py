@@ -106,6 +106,17 @@ class MongoRawItemRepository:
         )
         return [raw_doc_to_entity(d) for d in docs]
 
+    async def search(self, query: str, limit: int) -> Sequence[RawItemRecord]:
+        pipeline = [
+            {"$match": {"$text": {"$search": query}}},
+            {"$addFields": {"_score": {"$meta": "textScore"}}},
+            {"$sort": {"_score": -1, "collected_at": -1}},
+            {"$limit": limit},
+            {"$project": {"_score": 0}},
+        ]
+        rows = await RawItemDocument.aggregate(pipeline).to_list()
+        return [raw_doc_to_entity(RawItemDocument.model_validate(row)) for row in rows]
+
     async def _get_doc(self, item_id: str) -> RawItemDocument | None:
         try:
             object_id = PydanticObjectId(item_id)

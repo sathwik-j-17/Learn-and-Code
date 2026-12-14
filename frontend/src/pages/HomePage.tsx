@@ -3,6 +3,7 @@ import { ApiError, fetchFeed, runPipeline } from '../api/client'
 import { ChatPane } from '../components/ChatPane'
 import { DiscoveryDetail } from '../components/DiscoveryDetail'
 import { Feed } from '../components/Feed'
+import { SearchBar } from '../components/SearchBar'
 import type { FeedItem, FeedSection } from '../types/discovery'
 
 type View = FeedSection | 'study'
@@ -100,6 +101,13 @@ export function HomePage() {
         </div>
         {status ? <p className="status">{status}</p> : null}
         {error ? <p className="error">{error}</p> : null}
+        <SearchBar
+          onResults={(found) => {
+            setItems(found)
+            setSelectedId(null)
+          }}
+          onClear={() => void loadFeed(section)}
+        />
       </header>
 
       <nav className="tabs" aria-label="Feed sections">

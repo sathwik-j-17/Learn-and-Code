@@ -133,6 +133,15 @@ class Settings(BaseSettings):
     article_fetch_block_private: bool = True
 
 
+    # Search. Local search is cheap; "Search the web" calls 4 public APIs, so it is limited
+    # harder and each query's results are cached in memory.
+    search_rate_limit_per_minute: int = 30
+    web_search_rate_limit_per_minute: int = 3
+    web_search_rate_limit_per_day: int = 30
+    web_search_cache_minutes: int = 30
+    web_search_per_source: int = 5
+    web_search_timeout_seconds: float = 10.0
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]

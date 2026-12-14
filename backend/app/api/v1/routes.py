@@ -17,6 +17,8 @@ from app.api.v1.schemas import (
     LastIngestOut,
     PipelineRunResponse,
     RunsResponse,
+    SearchResponse,
+    SearchSourceOut,
     SourceRunOut,
     StudyChatRequest,
     SummarizeResponse,
@@ -24,6 +26,7 @@ from app.api.v1.schemas import (
 )
 from app.application.chat import ChatGenerationError, ChatOutcome
 from app.application.dto import ItemNotFoundError, SummaryBusyError, SummaryGenerationError
+from app.application.list_feed import to_feed_item
 from app.core.container import AppContainer, IngestAlreadyRunningError
 from app.core.scheduler import next_run_time
 from app.domain.entities import ChatMessage, FeedItem, IngestRunRecord, RankedDiscovery, utc_now
@@ -188,6 +191,49 @@ async def get_feed(
         items=[_feed_item_out(i) for i in items],
         count=len(items),
         section=section.value if section else None,
+    )
+
+
+def _search_items(container: AppContainer, records: list) -> list[FeedItemOut]:
+    return [_feed_item_out(to_feed_item(r, container.ranker.score(r))) for r in records]
+
+
+@router.get("/api/v1/search", response_model=SearchResponse)
+async def search(
+    request: Request,
+    q: str = Query(min_length=2, max_length=200),
+    limit: int = Query(default=20, ge=1, le=50),
+) -> SearchResponse:
+    """Search stored items (Mongo text index over title, keywords, tags and extract).
+    Never calls an external API or an LLM."""
+    container = _container(request)
+    _enforce_limit(container.search_limiter, request, "search")
+    records = await container.local_search().execute(q, limit)
+    items = _search_items(container, records)
+    return SearchResponse(query=q.strip(), items=items, count=len(items))
+
+
+@router.post("/api/v1/search/web", response_model=SearchResponse)
+async def search_web(
+    request: Request, q: str = Query(min_length=2, max_length=200)
+) -> SearchResponse:
+    """"Search the web": fetch fresh results from HF Hub, arXiv, Hacker News and GitHub,
+    store them (deduped like collection) and return them. Only runs when the reader asks;
+    rate-limited per IP and cached per query for WEB_SEARCH_CACHE_MINUTES."""
+    container = _container(request)
+    if container.live_search is None:
+        raise HTTPException(status_code=503, detail="Web search is not configured here.")
+    if not container.live_search.is_cached(q):  # cache hits cost nothing upstream
+        _enforce_limit(container.web_search_limiter, request, "web search")
+    result = await container.live_search.execute(q)
+    items = _search_items(container, result.items)
+    return SearchResponse(
+        query=result.query,
+        items=items,
+        count=len(items),
+        mode="web",
+        cached=result.cached,
+        sources=[SearchSourceOut(**o.__dict__) for o in result.sources],
     )
 
 

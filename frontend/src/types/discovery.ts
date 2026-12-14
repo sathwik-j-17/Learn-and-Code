@@ -105,3 +105,12 @@ export interface ChatResponse {
   /** Library mode: the radar items given to the model, cited in the answer as [n]. */
   sources?: ChatSource[]
 }
+
+export interface SearchResponse {
+  query: string
+  items: FeedItem[]
+  count: number
+  mode: 'local' | 'web'
+  cached: boolean
+  sources: Array<{ name: string; status: string; found: number; created: number }>
+}

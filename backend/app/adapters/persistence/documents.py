@@ -2,7 +2,7 @@ from datetime import datetime
 
 from beanie import Document
 from pydantic import Field
-from pymongo import IndexModel
+from pymongo import TEXT, IndexModel
 
 from app.domain.enums import ProcessingStatus, SourceType
 
@@ -33,6 +33,19 @@ class RawItemDocument(Document):
             "source_type",
             "collected_at",
             "published_at",
+            # The collection's one text index (plain MongoDB, works on Atlas M0 and does not
+            # use one of the free tier's 3 Atlas Search slots). Powers GET /api/v1/search.
+            IndexModel(
+                [
+                    ("title", TEXT),
+                    ("extra.keywords", TEXT),
+                    ("tags", TEXT),
+                    ("extracted_content", TEXT),
+                ],
+                name="raw_items_text",
+                weights={"title": 10, "extra.keywords": 6, "tags": 4, "extracted_content": 1},
+                default_language="english",
+            ),
         ]
 
 
