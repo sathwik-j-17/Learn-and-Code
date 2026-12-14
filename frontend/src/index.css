@@ -181,6 +181,10 @@ a {
 
 .feed {
   display: grid;
+  /* A bare "display: grid" makes one implicit column as wide as its widest unbreakable
+     word (for example the title "Qdrant/all_miniLM_L6_v2_with_attentions"), which pushed
+     the cards past the screen on phones. minmax(0, 1fr) lets the column shrink. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   padding: 1rem;
 }
@@ -216,6 +220,11 @@ a {
 .card__category {
   color: var(--accent-ink);
   font-weight: 600;
+}
+
+.card__title,
+.card__summary {
+  overflow-wrap: anywhere;
 }
 
 .card__title {
