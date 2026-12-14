@@ -1,0 +1,124 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FeedItem } from '../types/discovery'
+
+const searchLocal = vi.fn()
+const searchWeb = vi.fn()
+
+vi.mock('../api/client', () => ({
+  ApiError: class extends Error {
+    status = 0
+  },
+  searchLocal: (...a: unknown[]) => searchLocal(...a),
+  searchWeb: (...a: unknown[]) => searchWeb(...a),
+}))
+
+const { Omnibox } = await import('./Omnibox')
+const { ResultsBar } = await import('./ResultsBar')
+const { useSearch } = await import('../hooks/useSearch')
+
+const item = { id: 'a', title: 'Llama 4' } as FeedItem
+
+function Harness({
+  onResults,
+  onAsk,
+}: {
+  onResults: (items: FeedItem[]) => void
+  onAsk: (q: string) => void
+}) {
+  const search = useSearch(onResults, () => {})
+  return (
+    <>
+      <Omnibox search={search} onAsk={onAsk} />
+      <ResultsBar search={search} />
+    </>
+  )
+}
+
+describe('Omnibox with results bar', () => {
+  beforeEach(() => {
+    searchLocal.mockReset()
+    searchWeb.mockReset()
+  })
+
+  it('searches saved posts first and fetches the web only on the button', async () => {
+    const user = userEvent.setup()
+    const onResults = vi.fn()
+    searchLocal.mockResolvedValue({ query: 'llama', items: [item], count: 1, mode: 'local', cached: false, sources: [] })
+    searchWeb.mockResolvedValue({
+      query: 'llama',
+      items: [item, { id: 'b', title: 'Llama paper' }],
+      count: 2,
+      mode: 'web',
+      cached: false,
+      sources: [
+        { name: 'arxiv', status: 'ok', found: 1, created: 1 },
+        { name: 'github', status: 'error', found: 0, created: 0 },
+      ],
+    })
+    render(<Harness onResults={onResults} onAsk={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Search the web' })).toBeNull()
+    await user.type(screen.getByLabelText('Search posts, models and papers'), 'llama')
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    expect(searchLocal).toHaveBeenCalledWith('llama')
+    expect(searchWeb).not.toHaveBeenCalled()
+    expect(await screen.findByText(/1 saved post/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Search the web' }))
+    expect(searchWeb).toHaveBeenCalledWith('llama')
+    expect(await screen.findByText(/2 result\(s\) from the web/)).toBeInTheDocument()
+    expect(screen.getByText(/Unavailable right now: github/)).toBeInTheDocument()
+    expect(onResults).toHaveBeenLastCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'b' })]))
+  })
+
+  it('Ask AI sends the typed text to the assistant, not to search', async () => {
+    const user = userEvent.setup()
+    const onAsk = vi.fn()
+    render(<Harness onResults={() => {}} onAsk={onAsk} />)
+    await user.type(screen.getByLabelText('Search posts, models and papers'), 'how does RAG work?')
+    await user.click(screen.getByRole('button', { name: 'Ask AI' }))
+    expect(onAsk).toHaveBeenCalledWith('how does RAG work?')
+    expect(searchLocal).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Search posts, models and papers')).toHaveValue('')
+  })
+
+  it('Ask AI with an empty box just opens the assistant', async () => {
+    const user = userEvent.setup()
+    const onAsk = vi.fn()
+    render(<Harness onResults={() => {}} onAsk={onAsk} />)
+    await user.click(screen.getByRole('button', { name: 'Ask AI' }))
+    expect(onAsk).toHaveBeenCalledWith('')
+  })
+
+  it('jumps into the box with / and Ctrl+K, but not while typing elsewhere', async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <input aria-label="other" />
+        <Harness onResults={() => {}} onAsk={() => {}} />
+      </>,
+    )
+    const box = screen.getByLabelText('Search posts, models and papers')
+    await user.keyboard('/')
+    expect(box).toHaveFocus()
+    await user.click(screen.getByLabelText('other'))
+    await user.keyboard('/')
+    expect(screen.getByLabelText('other')).toHaveValue('/')
+    await user.keyboard('{Control>}k{/Control}')
+    expect(box).toHaveFocus()
+  })
+
+  it('shows a rate-limit message from the server', async () => {
+    const user = userEvent.setup()
+    const { ApiError } = await import('../api/client')
+    const err = new ApiError(429, 'x')
+    err.status = 429
+    err.message = 'Too many searches. Try again in 40s.'
+    searchLocal.mockRejectedValue(err)
+    render(<Harness onResults={() => {}} onAsk={() => {}} />)
+    await user.type(screen.getByLabelText('Search posts, models and papers'), 'llama')
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    expect(await screen.findByText('Too many searches. Try again in 40s.')).toBeInTheDocument()
+  })
+})

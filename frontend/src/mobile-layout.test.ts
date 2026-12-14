@@ -1,19 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import css from './index.css?raw'
 
-// Regression: on phones the opened item used to render below the last card (the layout is
-// one column under 900px), so tapping a card looked like nothing happened. jsdom has no
-// layout engine, so this guards the stylesheet rule that turns the panel into a sheet.
+// jsdom has no layout engine, so these guard the stylesheet rules that make the page work on
+// phones. The first one is a regression: the opened item used to render below the last card.
 describe('mobile layout', () => {
-  const narrow = css.slice(css.indexOf('@media (max-width: 900px)', css.indexOf('.detail {')))
+  const narrow = css.slice(css.indexOf('@media (max-width: 900px)'))
 
   it('shows an opened item as a full-screen sheet on narrow screens', () => {
-    expect(narrow).toMatch(/\.detail:not\(\.detail--empty\)\s*\{[^}]*position:\s*fixed/)
-    expect(narrow).toMatch(/\.detail:not\(\.detail--empty\)\s*\{[^}]*inset:\s*0/)
+    expect(narrow).toMatch(/\.inspector--item\s*\{[^}]*inset:\s*0/)
+    expect(narrow).toMatch(/\.inspector\s*\{[^}]*position:\s*fixed/)
   })
 
-  it('hides the "open an item" placeholder on narrow screens', () => {
-    expect(narrow).toMatch(/\.detail--empty\s*\{[^}]*display:\s*none/)
+  it('shows the Ask AI panel as a bottom sheet with a dimmed backdrop', () => {
+    expect(narrow).toMatch(/\.inspector--ask\s*\{[^}]*bottom:\s*0/)
+    expect(narrow).toMatch(/\.inspector--ask\s*\{[^}]*border-radius:\s*18px 18px 0 0/)
+    expect(narrow).toMatch(/\.sheet-backdrop\s*\{[^}]*display:\s*block/)
+  })
+
+  it('hides the sheet backdrop on desktop', () => {
+    expect(css).toMatch(/\.sheet-backdrop\s*\{\s*display:\s*none/)
   })
 
   // Root cause of the clipped summary on phones: a grid whose single column is "auto" grows to
@@ -29,5 +34,9 @@ describe('mobile layout', () => {
     expect(chat).toMatch(/\.chat__form input\s*\{[^}]*font-size:\s*16px/)
     expect(chat).toMatch(/\.chat__form\s*\{[^}]*position:\s*sticky/)
     expect(chat).toMatch(/\.chat__chip\s*\{[^}]*min-height:\s*44px/)
+  })
+
+  it('keeps the search box at 16px so iOS does not zoom the page', () => {
+    expect(css).toMatch(/\.omnibox input\s*\{[^}]*font-size:\s*16px/)
   })
 })

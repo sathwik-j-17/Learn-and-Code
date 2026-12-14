@@ -12,6 +12,7 @@ export const sampleItem: FeedItem = {
   source_name: 'GitHub',
   source_type: 'github_search',
   section: 'news',
+  kind: 'repo',
   published_at: new Date().toISOString(),
   collected_at: new Date().toISOString(),
   metrics: { stars: 1520 },

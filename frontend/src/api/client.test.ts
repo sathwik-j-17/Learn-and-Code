@@ -8,7 +8,7 @@ async function loadClientAndCallFeed() {
   })
   vi.stubGlobal('fetch', fetchMock)
   const { fetchFeed } = await import('./client')
-  await fetchFeed('news', 5)
+  await fetchFeed('all', 5)
   return fetchMock.mock.calls[0][0] as string
 }
 
@@ -41,6 +41,25 @@ describe('API base URL', () => {
   })
 })
 
+
+describe('feed filters', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    ['all', 'section=news'],
+    ['paper', 'kind=paper'],
+    ['model', 'kind=model'],
+    ['repo', 'kind=repo'],
+    ['news', 'kind=news,discussion'],
+  ] as const)('asks the feed for the %s chip with %s', async (filter, query) => {
+    vi.resetModules()
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ items: [] }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const { fetchFeed } = await import('./client')
+    await fetchFeed(filter, 7)
+    expect(fetchMock.mock.calls[0][0]).toContain(`/api/v1/feed?limit=7&${query}`)
+  })
+})
 
 describe('API errors', () => {
   afterEach(() => vi.unstubAllGlobals())

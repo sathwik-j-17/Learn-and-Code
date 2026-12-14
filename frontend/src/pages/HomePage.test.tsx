@@ -1,0 +1,164 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { resetChatStore } from '../chat/chatStore'
+import type { Discovery, FeedItem } from '../types/discovery'
+
+const fetchFeed = vi.fn()
+const runPipeline = vi.fn()
+const summarizeItem = vi.fn()
+const studyChat = vi.fn()
+const chatWithItem = vi.fn()
+
+vi.mock('../api/client', () => ({
+  ApiError: class extends Error {
+    status = 0
+  },
+  fetchFeed: (...a: unknown[]) => fetchFeed(...a),
+  runPipeline: (...a: unknown[]) => runPipeline(...a),
+  summarizeItem: (...a: unknown[]) => summarizeItem(...a),
+  studyChat: (...a: unknown[]) => studyChat(...a),
+  chatWithItem: (...a: unknown[]) => chatWithItem(...a),
+  searchLocal: vi.fn(),
+  searchWeb: vi.fn(),
+}))
+
+const { HomePage } = await import('./HomePage')
+
+const item = (id: string, title: string, kind: FeedItem['kind'] = 'paper'): FeedItem => ({
+  id,
+  title,
+  snippet: 'Snippet for ' + title,
+  url: 'https://e.com/' + id,
+  source_name: 'HF Daily Papers',
+  source_type: 'hf_daily_papers',
+  section: 'news',
+  kind,
+  published_at: null,
+  collected_at: new Date().toISOString(),
+  metrics: {},
+  tags: [],
+  extra: {},
+  rank_score: 1,
+  summary_status: 'none',
+})
+
+const summary = { summary_30s: 'A short summary of the paper.', problem: 'p', how_it_works: 'h', why_it_matters: 'w', who_should_care: 'c', category: 'Research', deep_dive: 'd', uncertainty_notes: '', model: 'm' } as unknown as Discovery
+
+const chatReply = (content: string) => ({
+  item_id: null,
+  reply: { role: 'assistant', content },
+  model: 'mock',
+  context_chunks: 0,
+  sources: [],
+})
+
+describe('HomePage', () => {
+  beforeEach(() => {
+    fetchFeed.mockReset()
+    runPipeline.mockReset()
+    summarizeItem.mockReset()
+    studyChat.mockReset()
+    chatWithItem.mockReset()
+    resetChatStore()
+    window.localStorage.clear()
+    window.history.replaceState({}, '', '/')
+    fetchFeed.mockResolvedValue({ items: [item('a', 'Paper A'), item('b', 'Paper B')], count: 2, section: 'news' })
+    summarizeItem.mockResolvedValue({ item_id: 'a', cached: false, summary })
+  })
+
+  afterEach(() => {
+    window.history.replaceState({}, '', '/')
+  })
+
+  it('shows the assistant on landing, with no tabs and no operator buttons', async () => {
+    render(<HomePage />)
+    expect(await screen.findByText('Paper A')).toBeInTheDocument()
+    expect(screen.getByRole('complementary', { name: 'Ask AI' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'What is new in AI today?' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Study chat' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Hub radar' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Refresh sources' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Reload feed' })).toBeNull()
+  })
+
+  it('reloads the feed for each type chip', async () => {
+    const user = userEvent.setup()
+    render(<HomePage />)
+    await screen.findByText('Paper A')
+    expect(fetchFeed).toHaveBeenLastCalledWith('all')
+    await user.click(screen.getByRole('button', { name: 'Papers' }))
+    expect(fetchFeed).toHaveBeenLastCalledWith('paper')
+    expect(screen.getByRole('button', { name: 'Papers' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: 'Models' }))
+    expect(fetchFeed).toHaveBeenLastCalledWith('model')
+    await user.click(screen.getByRole('button', { name: 'Repos' }))
+    expect(fetchFeed).toHaveBeenLastCalledWith('repo')
+    await user.click(screen.getByRole('button', { name: 'News' }))
+    expect(fetchFeed).toHaveBeenLastCalledWith('news')
+  })
+
+  it('a question typed in the top box and sent with Ask AI goes to the library assistant', async () => {
+    const user = userEvent.setup()
+    studyChat.mockResolvedValue(chatReply('RAG retrieves first, then answers.'))
+    render(<HomePage />)
+    await screen.findByText('Paper A')
+    await user.type(screen.getByLabelText('Search posts, models and papers'), 'how does RAG work?')
+    await user.click(within(screen.getByRole('search')).getByRole('button', { name: 'Ask AI' }))
+    expect(await screen.findByText('RAG retrieves first, then answers.')).toBeInTheDocument()
+    expect(studyChat).toHaveBeenCalledWith([{ role: 'user', content: 'how does RAG work?' }])
+  })
+
+  it('opening a card shows its summary with a Summary | Ask AI tab bar; the chat is about that post', async () => {
+    const user = userEvent.setup()
+    chatWithItem.mockResolvedValue(chatReply('It is about streaming video.'))
+    render(<HomePage />)
+    await user.click(await screen.findByText('Paper A'))
+    expect(await screen.findByText('A short summary of the paper.')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Summary' })).toHaveAttribute('aria-selected', 'true')
+
+    await user.click(screen.getByRole('button', { name: 'Ask AI about this post' }))
+    expect(screen.getByRole('tab', { name: 'Ask AI' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByText(/About: Paper A/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'What is the main takeaway?' }))
+    expect(chatWithItem).toHaveBeenCalledWith('a', [
+      { role: 'user', content: 'What is the main takeaway?' },
+    ])
+    expect(await screen.findByText('It is about streaming video.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('tab', { name: 'Summary' })).toBeNull()
+  })
+
+  it('the card Ask AI action opens the post straight on the Ask AI tab', async () => {
+    const user = userEvent.setup()
+    render(<HomePage />)
+    await screen.findByText('Paper A')
+    const card = screen.getByRole('button', { name: 'Paper B' })
+    await user.click(within(card).getByRole('button', { name: 'Ask AI' }))
+    expect(screen.getByRole('tab', { name: 'Ask AI' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByText(/About: Paper B/)).toBeInTheDocument()
+  })
+
+  it('Hide collapses the panel and the labelled button brings it back', async () => {
+    const user = userEvent.setup()
+    render(<HomePage />)
+    await screen.findByText('Paper A')
+    await user.click(screen.getByRole('button', { name: 'Hide' }))
+    expect(screen.queryByRole('complementary', { name: 'Ask AI' })).toBeNull()
+    const launcher = document.querySelector('.launcher') as HTMLElement
+    await user.click(within(launcher).getByRole('button', { name: 'Ask AI' }))
+    expect(screen.getByRole('complementary', { name: 'Ask AI' })).toBeInTheDocument()
+  })
+
+  it('shows Refresh sources only to the operator (?operator=1) and remembers it', async () => {
+    window.history.replaceState({}, '', '/?operator=1')
+    runPipeline.mockResolvedValue({ ok: true, total_created: 3, sources: [] })
+    const user = userEvent.setup()
+    render(<HomePage />)
+    await user.click(await screen.findByRole('button', { name: 'Refresh sources' }))
+    expect(runPipeline).toHaveBeenCalled()
+    expect(await screen.findByText(/Collected 3 new item/)).toBeInTheDocument()
+    expect(window.localStorage.getItem('radar.operator')).toBe('1')
+  })
+})

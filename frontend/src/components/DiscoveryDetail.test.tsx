@@ -19,6 +19,7 @@ const item: FeedItem = {
   source_name: 'Hugging Face Blog',
   source_type: 'hf_blog',
   section: 'news',
+  kind: 'news',
   published_at: null,
   collected_at: new Date().toISOString(),
   metrics: {},

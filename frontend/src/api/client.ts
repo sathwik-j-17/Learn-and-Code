@@ -1,8 +1,8 @@
 import type {
   ChatMessage,
   ChatResponse,
+  FeedFilter,
   FeedResponse,
-  FeedSection,
   ItemDetail,
   PipelineRunResponse,
   SearchResponse,
@@ -56,8 +56,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
-export function fetchFeed(section: FeedSection = 'news', limit = 20): Promise<FeedResponse> {
-  return request<FeedResponse>(`/api/v1/feed?limit=${limit}&section=${section}`)
+const FEED_QUERY: Record<FeedFilter, string> = {
+  all: 'section=news',
+  paper: 'kind=paper',
+  model: 'kind=model',
+  repo: 'kind=repo',
+  news: 'kind=news,discussion',
+}
+
+/** The ranked feed for one of the type chips ("all" = the main feed). */
+export function fetchFeed(filter: FeedFilter = 'all', limit = 20): Promise<FeedResponse> {
+  return request<FeedResponse>(`/api/v1/feed?limit=${limit}&${FEED_QUERY[filter]}`)
 }
 
 /** Search saved items (no external calls). */

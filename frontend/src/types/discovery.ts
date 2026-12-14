@@ -1,4 +1,8 @@
 export type FeedSection = 'news' | 'hub'
+/** What an item is: drives the type chips and (later) the card's type label. */
+export type ItemKind = 'paper' | 'model' | 'repo' | 'news' | 'discussion'
+/** The chips above the feed. "all" is the main feed without the noisy Hub items. */
+export type FeedFilter = 'all' | 'paper' | 'model' | 'repo' | 'news'
 export type SummaryStatus = 'none' | 'ready' | 'failed'
 
 /** A raw feed card: no LLM output, only source text, metadata and a cheap rank score. */
@@ -10,6 +14,7 @@ export interface FeedItem {
   source_name: string
   source_type: string
   section: FeedSection
+  kind: ItemKind
   published_at: string | null
   collected_at: string
   metrics: Record<string, number>
