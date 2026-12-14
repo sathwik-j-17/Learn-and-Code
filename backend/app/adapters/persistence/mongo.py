@@ -1,10 +1,12 @@
 from collections.abc import Sequence
 
 from beanie import PydanticObjectId
+from beanie.odm.operators.update.general import Inc
 
 from app.adapters.persistence.documents import (
     DiscoveryDocument,
     IngestRunDocument,
+    LlmDailyUsageDocument,
     RawItemDocument,
 )
 from app.adapters.persistence.mappers import (
@@ -13,7 +15,13 @@ from app.adapters.persistence.mappers import (
     raw_doc_to_entity,
     run_doc_to_entity,
 )
-from app.domain.entities import DiscoveryDraft, IngestRunRecord, RankedDiscovery, RawItemRecord
+from app.domain.entities import (
+    DiscoveryDraft,
+    IngestRunRecord,
+    RankedDiscovery,
+    RawItemRecord,
+    utc_now,
+)
 from app.domain.enums import ProcessingStatus
 from app.domain.hashing import canonicalize_url
 
@@ -188,3 +196,17 @@ class MongoIngestRunRepository:
             .to_list()
         )
         return [run_doc_to_entity(d) for d in docs]
+
+
+class MongoTokenLedger:
+    """Daily LLM token counter for DailyTokenBudget (one small document per day)."""
+
+    async def used(self, day: str) -> int:
+        doc = await LlmDailyUsageDocument.find_one(LlmDailyUsageDocument.day == day)
+        return doc.tokens if doc else 0
+
+    async def add(self, day: str, tokens: int) -> None:
+        await LlmDailyUsageDocument.find_one(LlmDailyUsageDocument.day == day).upsert(
+            Inc({LlmDailyUsageDocument.tokens: tokens}),
+            on_insert=LlmDailyUsageDocument(day=day, tokens=tokens, created_at=utc_now()),
+        )

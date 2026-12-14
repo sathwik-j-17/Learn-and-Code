@@ -84,13 +84,26 @@ export interface ChatMessage {
   content: string
 }
 
-export interface ChatResponse {
+export interface ChatSource {
+  n: number
   item_id: string
+  title: string
+  url: string
+  source_name: string
+}
+
+export interface ChatResponse {
+  item_id: string | null
   reply: ChatMessage
   model: string
   context_chunks: number
   /** 0-3 post-specific questions the reader may ask next. */
   follow_ups?: string[]
+  /** "in" = answered, "out" = off-topic (redirected), "unsafe" = declined. */
+  scope?: 'in' | 'out' | 'unsafe'
+  mode?: 'post' | 'library'
+  /** Library mode: the radar items given to the model, cited in the answer as [n]. */
+  sources?: ChatSource[]
 }
 
 export interface SearchResponse {

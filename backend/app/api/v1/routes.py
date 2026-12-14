@@ -7,6 +7,7 @@ from app.api.v1.schemas import (
     ChatMessageIn,
     ChatRequest,
     ChatResponse,
+    ChatSourceOut,
     DiscoveryOut,
     FeedItemOut,
     FeedResponse,
@@ -19,16 +20,18 @@ from app.api.v1.schemas import (
     SearchResponse,
     SearchSourceOut,
     SourceRunOut,
+    StudyChatRequest,
     SummarizeResponse,
     UsageResponse,
 )
-from app.application.chat import ChatGenerationError
+from app.application.chat import ChatGenerationError, ChatOutcome
 from app.application.dto import ItemNotFoundError, SummaryBusyError, SummaryGenerationError
 from app.application.list_feed import to_feed_item
 from app.core.container import AppContainer, IngestAlreadyRunningError
 from app.core.scheduler import next_run_time
 from app.domain.entities import ChatMessage, FeedItem, IngestRunRecord, RankedDiscovery, utc_now
 from app.domain.enums import FeedSection
+from app.domain.errors import LlmBudgetExceededError
 
 router = APIRouter()
 
@@ -65,6 +68,15 @@ def _enforce_limit(limiter: SlidingWindowRateLimiter | None, request: Request, w
             detail=f"Too many {what} requests. Try again in {decision.retry_after_seconds}s.",
             headers={"Retry-After": str(decision.retry_after_seconds)},
         )
+
+
+def _budget_exhausted(exc: LlmBudgetExceededError) -> HTTPException:
+    seconds = max(60, int((exc.resets_at - utc_now()).total_seconds()))
+    return HTTPException(
+        status_code=503,
+        detail="Today's free AI budget is used up. It resets at 05:30 IST (00:00 UTC).",
+        headers={"Retry-After": str(seconds)},
+    )
 
 
 def _feed_item_out(item: FeedItem) -> FeedItemOut:
@@ -251,6 +263,8 @@ async def summarize_item(item_id: str, request: Request) -> SummarizeResponse:
         outcome = await container.summarize_item().execute(item_id)
     except ItemNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Item not found") from exc
+    except LlmBudgetExceededError as exc:
+        raise _budget_exhausted(exc) from exc
     except SummaryBusyError as exc:
         raise HTTPException(
             status_code=503,
@@ -270,28 +284,54 @@ async def summarize_item(item_id: str, request: Request) -> SummarizeResponse:
 
 @router.post("/api/v1/items/{item_id}/chat", response_model=ChatResponse)
 async def chat_with_item(item_id: str, body: ChatRequest, request: Request) -> ChatResponse:
-    """Ask the post: research-assistant answers grounded in the item's text. Rate-limited."""
+    """Ask the post (kept as an alias of POST /api/v1/chat with item_id). Rate-limited."""
+    return await _chat(request, body.messages, item_id)
+
+
+@router.post("/api/v1/chat", response_model=ChatResponse)
+async def chat(body: StudyChatRequest, request: Request) -> ChatResponse:
+    """Unified study chat. With item_id: the post chat. Without: the library chat,
+    which answers AI / ML / data / programming questions citing the radar's items.
+    Both run the same safety layers and share the per-IP chat limits."""
+    return await _chat(request, body.messages, body.item_id)
+
+
+async def _chat(
+    request: Request, body_messages: list[ChatMessageIn], item_id: str | None
+) -> ChatResponse:
     container = _container(request)
-    if body.messages[-1].role != "user":
+    if body_messages[-1].role != "user":
         raise HTTPException(status_code=422, detail="The last message must be from the user")
-    if await container.raw_items.get(item_id) is None:
+    if item_id is not None and await container.raw_items.get(item_id) is None:
         raise HTTPException(status_code=404, detail="Item not found")
     _enforce_limit(container.chat_limiter, request, "chat")
-    messages = [ChatMessage(role=m.role, content=m.content) for m in body.messages]
+    messages = [ChatMessage(role=m.role, content=m.content) for m in body_messages]
     try:
-        outcome = await container.chat_with_item().execute(item_id, messages)
+        if item_id is None:
+            outcome = await container.study_chat().execute(messages)
+        else:
+            outcome = await container.chat_with_item().execute(item_id, messages)
     except ItemNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Item not found") from exc
+    except LlmBudgetExceededError as exc:
+        raise _budget_exhausted(exc) from exc
     except ChatGenerationError as exc:
         raise HTTPException(
             status_code=502, detail="The assistant is unavailable right now. Try again shortly."
         ) from exc
+    return _chat_out(outcome, item_id)
+
+
+def _chat_out(outcome: ChatOutcome, item_id: str | None) -> ChatResponse:
     return ChatResponse(
         item_id=item_id,
         reply=ChatMessageIn(role="assistant", content=outcome.reply.content),
         model=outcome.reply.model,
         context_chunks=outcome.context_chunks,
         follow_ups=outcome.follow_ups,
+        scope=outcome.scope,
+        mode="library" if item_id is None else "post",
+        sources=[ChatSourceOut(**s.__dict__) for s in outcome.sources],
     )
 
 

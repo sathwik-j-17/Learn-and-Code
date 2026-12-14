@@ -33,6 +33,13 @@ class LlmClient(Protocol):
         ...
 
 
+class PromptGuard(Protocol):
+    """Second-opinion prompt-injection classifier. None means "could not tell"."""
+
+    async def is_attack(self, text: str) -> bool | None:
+        ...
+
+
 class ArticleFetcher(Protocol):
     """Fetches the readable body text of an article URL (used lazily, on open)."""
 
