@@ -74,7 +74,7 @@ core/scheduler (APScheduler) or POST /api/v1/pipeline/run (X-Pipeline-Token)
 | Version | Prefer touching | Avoid |
 |---|---|---|
 | V1 live collectors | `adapters/collectors/*` (+ `LIVE_SOURCES` in `__init__.py`), fixtures in `tests/fixtures/` | Putting HTTP scrape code in routers |
-| V2 auth | new `domain` user types, `application/auth`, `adapters/persistence/users`, `api/v1/auth` | Checking passwords inside React only |
+| V2 auth | `domain/user.py`, `application/auth.py`, `adapters/auth/`, `adapters/persistence/users.py`, `api/v1/auth.py`, `frontend/src/auth/` | Checking passwords inside React only; JWT in localStorage |
 | V2 personalization | `adapters/ranking` + user state repo | Hardcoding user ids in collectors |
 | V3 PWA | `frontend/` manifest/SW, optional devices API | Duplicating ranking in the service worker |
 | V4 reel/UGC | new ports `ReelExtractor`, `ExplainSubmission`, moderation use cases | Scraping IG inside LLM client |
@@ -87,7 +87,7 @@ core/scheduler (APScheduler) or POST /api/v1/pipeline/run (X-Pipeline-Token)
 | Port | Version | Responsibility |
 |---|---|---|
 | `UserRepository` | V2 | Users + prefs |
-| `TokenService` | V2 | JWT/session |
+| `SessionRepository` | V2 | Opaque session hashes |
 | `DeviceRepository` | V3 | Push subscriptions |
 | `ReelExtractor` | V4 | Media metadata/transcript |
 | `ModerationService` | V4 | Approve/hide/report |
@@ -118,6 +118,7 @@ core/scheduler (APScheduler) or POST /api/v1/pipeline/run (X-Pipeline-Token)
 | `SCHEDULER_ENABLED`, `INGEST_INTERVAL_MINUTES`, `PIPELINE_TOKEN` | ops |
 | `CHAT_RATE_LIMIT_*`, `SUMMARY_RATE_LIMIT_PER_MINUTE`, `TRUST_PROXY_HEADERS`, `FEED_MAX_PER_SOURCE`, `ARTICLE_FETCH_*` | API guards / feed |
 | `VITE_API_URL` | frontend client |
-| Future: `JWT_SECRET`, `VAPID_*`, `REDIS_URL`, `META_*` | V2+ |
+| `SESSION_TTL_DAYS`, `SESSION_COOKIE_NAME`, `SESSION_COOKIE_SECURE`, `AUTH_RATE_LIMIT_PER_MINUTE`, `AUTH_PASSWORD_MIN_LENGTH` | V2 Layer-1 auth |
+| Future: `VAPID_*`, `REDIS_URL`, `META_*` | V3+ |
 
 Keep secrets in `.env` only; document keys in `.env.example` and [dependencies.md](../dependencies.md).

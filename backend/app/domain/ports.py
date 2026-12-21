@@ -12,6 +12,7 @@ from app.domain.entities import (
     RawItemRecord,
 )
 from app.domain.enums import ProcessingStatus
+from app.domain.user import Session, User
 
 
 class Collector(Protocol):
@@ -159,4 +160,28 @@ class IngestRunRepository(Protocol):
         ...
 
     async def list_recent(self, limit: int) -> Sequence[IngestRunRecord]:
+        ...
+
+
+class UserRepository(Protocol):
+    async def create(self, user: User) -> User:
+        ...
+
+    async def get(self, user_id: str) -> User | None:
+        ...
+
+    async def find_by_email(self, email: str) -> User | None:
+        ...
+
+
+class SessionRepository(Protocol):
+    """Opaque sessions: store hash of the cookie token only."""
+
+    async def create(self, session: Session) -> Session:
+        ...
+
+    async def get_by_token_hash(self, token_hash: str) -> Session | None:
+        ...
+
+    async def revoke(self, session_id: str) -> None:
         ...

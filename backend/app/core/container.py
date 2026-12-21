@@ -13,11 +13,15 @@ from app.adapters.llm.prompt_guard import GroqPromptGuard
 from app.adapters.llm.prompts import PROMPT_VERSION
 from app.adapters.persistence import (
     InMemoryIngestRunRepository,
+    InMemorySessionRepository,
+    InMemoryUserRepository,
     MongoDiscoveryRepository,
     MongoEmbeddingStore,
     MongoIngestRunRepository,
     MongoRawItemRepository,
+    MongoSessionRepository,
     MongoTokenLedger,
+    MongoUserRepository,
 )
 from app.adapters.ranking import CompositeRanker
 from app.adapters.ratelimit import SlidingWindowRateLimiter
@@ -25,6 +29,7 @@ from app.adapters.related import SemanticScholarClient
 from app.adapters.search import build_live_sources
 from app.adapters.search.live import LiveSource
 from app.adapters.search.tavily import TavilySearch
+from app.application.auth import AuthService
 from app.application.chat import ChatWithItem, StudyChat
 from app.application.dto import PipelineRunResult
 from app.application.embeddings import EmbedPending, SemanticSearch, VectorIndex
@@ -49,6 +54,8 @@ from app.domain.ports import (
     PromptGuard,
     Ranker,
     RawItemRepository,
+    SessionRepository,
+    UserRepository,
 )
 from app.domain.query import ParsedQuery
 
@@ -85,6 +92,9 @@ class AppContainer:
     embedder: Embedder | None = None
     embedding_store: EmbeddingStore | None = None
     vector_index: VectorIndex | None = None
+    users: UserRepository = field(default_factory=InMemoryUserRepository)
+    sessions: SessionRepository = field(default_factory=InMemorySessionRepository)
+    auth_limiter: SlidingWindowRateLimiter | None = None
     _semantic: SemanticSearch | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -110,6 +120,18 @@ class AppContainer:
             self.summary_limiter = SlidingWindowRateLimiter(
                 [(self.settings.summary_rate_limit_per_minute, 60)]
             )
+        if self.auth_limiter is None:
+            self.auth_limiter = SlidingWindowRateLimiter(
+                [(self.settings.auth_rate_limit_per_minute, 60)]
+            )
+
+    def auth(self) -> AuthService:
+        return AuthService(
+            users=self.users,
+            sessions=self.sessions,
+            session_ttl_days=self.settings.session_ttl_days,
+            password_min_length=self.settings.auth_password_min_length,
+        )
 
     def run_ingest(self) -> RunIngest:
         return RunIngest(collectors=self.collectors, raw_items=self.raw_items)
@@ -356,6 +378,8 @@ def build_container(settings: Settings | None = None) -> AppContainer:
         raw_items=raw_items,
         discoveries=MongoDiscoveryRepository(),
         ingest_runs=MongoIngestRunRepository(),
+        users=MongoUserRepository(),
+        sessions=MongoSessionRepository(),
         llm=build_llm_client(cfg, usage, ledger=ledger),
         usage=usage,
         ranker=CompositeRanker(),

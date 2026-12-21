@@ -100,6 +100,15 @@ class Settings(BaseSettings):
     # (header X-Pipeline-Token). Empty = open, for local dev only.
     pipeline_token: str = ""
 
+    # V2 Layer-1 auth: opaque sessions in an HttpOnly cookie (see ADR 0003).
+    session_ttl_days: int = 14
+    session_cookie_name: str = "radar_session"
+    # Secure cookies require HTTPS. Leave false for local HTTP; true on Render.
+    session_cookie_secure: bool = False
+    auth_rate_limit_per_minute: int = 10
+    # Minimum password length for register (and login length check is not applied).
+    auth_password_min_length: int = 10
+
     # Abuse / spend guards (per client IP, in-process).
     chat_rate_limit_per_minute: int = 5
     chat_rate_limit_per_day: int = 50
