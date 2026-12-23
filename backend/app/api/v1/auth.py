@@ -64,14 +64,24 @@ def _enforce_auth_limit(limiter: SlidingWindowRateLimiter | None, request: Reque
         )
 
 
+def _request_origin(request: Request) -> str | None:
+    host = request.headers.get("host")
+    if not host:
+        return None
+    return f"{request.url.scheme}://{host}".rstrip("/")
+
+
 def _check_origin(request: Request) -> None:
-    """Reject cross-site cookie POSTs whose Origin is not in CORS allow-list."""
+    """Reject cross-site cookie POSTs whose Origin is neither same-origin nor CORS-allowed."""
     origin = request.headers.get("origin")
     if not origin:
         return
+    origin = origin.rstrip("/")
     allowed = _container(request).settings.cors_origin_list
-    if origin.rstrip("/") not in allowed:
-        raise HTTPException(status_code=403, detail="Origin not allowed")
+    request_origin = _request_origin(request)
+    if origin in allowed or (request_origin is not None and origin == request_origin):
+        return
+    raise HTTPException(status_code=403, detail="Origin not allowed")
 
 
 def _cookie_kwargs(request: Request, max_age: int) -> dict:

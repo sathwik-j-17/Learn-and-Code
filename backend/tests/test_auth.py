@@ -182,6 +182,17 @@ async def test_forbidden_origin(client: AsyncClient):
 
 
 @pytest.mark.asyncio
+async def test_same_origin_cookie_post_allowed(client: AsyncClient):
+    res = await client.post(
+        "http://127.0.0.1:8000/api/v1/auth/login",
+        json={"email": "a@example.com", "password": "long-enough-password"},
+        headers={"Origin": "http://127.0.0.1:8000"},
+    )
+    assert res.status_code == 401
+    assert res.json()["detail"] != "Origin not allowed"
+
+
+@pytest.mark.asyncio
 async def test_disabled_user_rejected(container: AppContainer):
     auth = container.auth()
     user = User(
