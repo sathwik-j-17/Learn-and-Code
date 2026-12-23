@@ -157,8 +157,8 @@ class UserDocument(Document):
         indexes = [IndexModel([("email", 1)], unique=True)]
 
 
-class SessionDocument(Document):
-    """Opaque session: cookie value is never stored, only ``token_hash``."""
+class RefreshTokenDocument(Document):
+    """Opaque refresh token: cookie value is never stored, only ``token_hash``."""
 
     user_id: str
     token_hash: str
@@ -167,7 +167,7 @@ class SessionDocument(Document):
     revoked_at: datetime | None = None
 
     class Settings:
-        name = "sessions"
+        name = "refresh_tokens"
         indexes = [
             IndexModel([("token_hash", 1)], unique=True),
             IndexModel([("expires_at", 1)], expireAfterSeconds=0),

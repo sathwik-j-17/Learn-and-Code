@@ -1,12 +1,12 @@
-"""User and session persistence (Mongo + in-memory)."""
+"""User and refresh-token persistence (Mongo + in-memory)."""
 
 from uuid import uuid4
 
 from beanie import PydanticObjectId
 
-from app.adapters.persistence.documents import SessionDocument, UserDocument
+from app.adapters.persistence.documents import RefreshTokenDocument, UserDocument
 from app.domain.entities import utc_now
-from app.domain.user import Session, User, UserRole
+from app.domain.user import RefreshToken, User, UserRole
 
 
 def _user_from_doc(doc: UserDocument) -> User:
@@ -23,8 +23,8 @@ def _user_from_doc(doc: UserDocument) -> User:
     )
 
 
-def _session_from_doc(doc: SessionDocument) -> Session:
-    return Session(
+def _refresh_from_doc(doc: RefreshTokenDocument) -> RefreshToken:
+    return RefreshToken(
         id=str(doc.id),
         user_id=doc.user_id,
         token_hash=doc.token_hash,
@@ -67,37 +67,46 @@ class MongoUserRepository:
         return _user_from_doc(doc) if doc else None
 
 
-class MongoSessionRepository:
-    async def create(self, session: Session) -> Session:
-        doc = SessionDocument(
-            user_id=session.user_id,
-            token_hash=session.token_hash,
-            expires_at=session.expires_at,
-            created_at=session.created_at,
-            revoked_at=session.revoked_at,
+class MongoRefreshTokenRepository:
+    async def create(self, token: RefreshToken) -> RefreshToken:
+        doc = RefreshTokenDocument(
+            user_id=token.user_id,
+            token_hash=token.token_hash,
+            expires_at=token.expires_at,
+            created_at=token.created_at,
+            revoked_at=token.revoked_at,
         )
-        if session.id:
+        if token.id:
             try:
-                doc.id = PydanticObjectId(session.id)
+                doc.id = PydanticObjectId(token.id)
             except Exception:  # noqa: BLE001
                 pass
         await doc.insert()
-        return _session_from_doc(doc)
+        return _refresh_from_doc(doc)
 
-    async def get_by_token_hash(self, token_hash: str) -> Session | None:
-        doc = await SessionDocument.find_one(SessionDocument.token_hash == token_hash)
-        return _session_from_doc(doc) if doc else None
+    async def get_by_token_hash(self, token_hash: str) -> RefreshToken | None:
+        doc = await RefreshTokenDocument.find_one(RefreshTokenDocument.token_hash == token_hash)
+        return _refresh_from_doc(doc) if doc else None
 
-    async def revoke(self, session_id: str) -> None:
+    async def revoke(self, token_id: str) -> None:
         try:
-            oid = PydanticObjectId(session_id)
+            oid = PydanticObjectId(token_id)
         except Exception:  # noqa: BLE001
             return
-        doc = await SessionDocument.get(oid)
+        doc = await RefreshTokenDocument.get(oid)
         if doc is None or doc.revoked_at is not None:
             return
         doc.revoked_at = utc_now()
         await doc.save()
+
+    async def revoke_all_for_user(self, user_id: str) -> None:
+        now = utc_now()
+        async for doc in RefreshTokenDocument.find(
+            RefreshTokenDocument.user_id == user_id,
+            RefreshTokenDocument.revoked_at == None,  # noqa: E711
+        ):
+            doc.revoked_at = now
+            await doc.save()
 
 
 class InMemoryUserRepository:
@@ -130,31 +139,37 @@ class InMemoryUserRepository:
         return self._users.get(user_id) if user_id else None
 
 
-class InMemorySessionRepository:
+class InMemoryRefreshTokenRepository:
     def __init__(self) -> None:
-        self._sessions: dict[str, Session] = {}
+        self._tokens: dict[str, RefreshToken] = {}
         self._by_hash: dict[str, str] = {}
 
-    async def create(self, session: Session) -> Session:
-        session_id = session.id or str(uuid4())
-        stored = Session(
-            id=session_id,
-            user_id=session.user_id,
-            token_hash=session.token_hash,
-            expires_at=session.expires_at,
-            created_at=session.created_at,
-            revoked_at=session.revoked_at,
+    async def create(self, token: RefreshToken) -> RefreshToken:
+        token_id = token.id or str(uuid4())
+        stored = RefreshToken(
+            id=token_id,
+            user_id=token.user_id,
+            token_hash=token.token_hash,
+            expires_at=token.expires_at,
+            created_at=token.created_at,
+            revoked_at=token.revoked_at,
         )
-        self._sessions[session_id] = stored
-        self._by_hash[session.token_hash] = session_id
+        self._tokens[token_id] = stored
+        self._by_hash[token.token_hash] = token_id
         return stored
 
-    async def get_by_token_hash(self, token_hash: str) -> Session | None:
-        session_id = self._by_hash.get(token_hash)
-        return self._sessions.get(session_id) if session_id else None
+    async def get_by_token_hash(self, token_hash: str) -> RefreshToken | None:
+        token_id = self._by_hash.get(token_hash)
+        return self._tokens.get(token_id) if token_id else None
 
-    async def revoke(self, session_id: str) -> None:
-        session = self._sessions.get(session_id)
-        if session is None or session.revoked_at is not None:
+    async def revoke(self, token_id: str) -> None:
+        token = self._tokens.get(token_id)
+        if token is None or token.revoked_at is not None:
             return
-        session.revoked_at = utc_now()
+        token.revoked_at = utc_now()
+
+    async def revoke_all_for_user(self, user_id: str) -> None:
+        now = utc_now()
+        for token in self._tokens.values():
+            if token.user_id == user_id and token.revoked_at is None:
+                token.revoked_at = now

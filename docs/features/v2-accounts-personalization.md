@@ -1,6 +1,6 @@
 # V2 — Accounts, authentication, authorization & personalization
 
-**Status:** `in_progress` (Layer-1 identity: cookie sessions)  
+**Status:** `in_progress` (Layer-1 identity: JWT + HttpOnly cookies)  
 **Depends on:** V1 live feed useful enough to personalize  
 **Unlocks:** V3 push sync, V4 UGC authorship, V5 user-scoped chat
 
@@ -29,10 +29,10 @@ Without turning the feed into an infinite recommendation rabbit hole.
 | Capability | Requirement |
 |---|---|
 | Register | Email + password (min length 10); optional OAuth later (Google/GitHub) |
-| Login | Create opaque server session; set HttpOnly cookie |
-| Logout | Revoke session + clear cookie |
+| Login | Issue JWT access + rotating refresh; set HttpOnly cookies |
+| Logout | Revoke refresh token + clear both cookies |
 | Password reset | Email link flow (provider TBD; deferred past Layer-1) |
-| Session | Opaque token in HttpOnly cookie (`radar_session`); hash stored in Mongo; TTL 14 days ([ADR 0003](../adr/0003-cookie-sessions.md)) |
+| Session | Access JWT (`radar_access`, 30m) + refresh (`radar_refresh`, 14d, hash in Mongo) ([ADR 0003](../adr/0003-jwt-cookie-auth.md)) |
 
 **Store:** password hashes with Argon2id. Never store plaintext.
 
@@ -86,9 +86,10 @@ Still enforce max feed size and diversity caps.
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| POST | `/api/v1/auth/register` | public | Create user + session cookie |
-| POST | `/api/v1/auth/login` | public | Session cookie |
-| POST | `/api/v1/auth/logout` | cookie | Revoke session |
+| POST | `/api/v1/auth/register` | public | Create user + access/refresh cookies |
+| POST | `/api/v1/auth/login` | public | Access + refresh cookies |
+| POST | `/api/v1/auth/refresh` | refresh cookie | Rotate refresh + new access JWT |
+| POST | `/api/v1/auth/logout` | cookie | Revoke refresh |
 | GET | `/api/v1/me` | user | Profile (prefs PATCH later) |
 | GET | `/api/v1/feed` | optional | Personalized if authed (later) |
 | GET/POST/DELETE | `/api/v1/me/bookmarks` | user | Bookmarks (later) |
@@ -108,7 +109,7 @@ Still enforce max feed size and diversity caps.
 users
   id, email, password_hash, display_name, role, prefs, timestamps, disabled
 
-sessions
+refresh_tokens
   id, user_id, token_hash, expires_at, created_at, revoked_at
 
 user_discovery_state   (later)
@@ -129,8 +130,9 @@ Indexes: unique email; unique `token_hash`; `(user_id, discovery_id)` unique whe
 | Dependency | Why |
 |---|---|
 | `argon2-cffi` | Argon2id password hashing |
+| `PyJWT` | Access JWT (`HS256`) |
 | Email provider (Resend/SES/Postmark) | Password reset (deferred) |
-| Frontend auth | HttpOnly session cookie via `credentials: "include"`; Vite `/api` proxy in dev |
+| Frontend auth | HttpOnly access/refresh cookies via `credentials: "include"`; silent refresh on 401; Vite `/api` proxy in dev |
 
 See also [dependencies.md](../dependencies.md).
 
@@ -160,9 +162,9 @@ Suggested packages:
 
 ### Layer-1 identity (this slice)
 
-- [x] Register/login/logout work end-to-end (HttpOnly cookie session)
-- [x] Session required for `GET /api/v1/me`
-- [x] Role stored on user (`user` default); admin routes still deferred
+- [x] Register/login/logout/refresh work end-to-end (JWT + refresh in HttpOnly cookies)
+- [x] Valid access JWT required for `GET /api/v1/me`
+- [x] Role stored on user and in access JWT claims; admin routes still deferred
 - [x] Security basics: hashed passwords, rate-limited login, no secrets in responses
 - [x] Unauthenticated feed still works
 
@@ -178,10 +180,10 @@ Suggested packages:
 - Team/org accounts
 - Complex ML recommenders
 - Billing / subscriptions
-- JWT access/refresh (opaque sessions chosen; see ADR 0003)
+- Putting JWTs in `localStorage` (cookies only; see ADR 0003)
 - Email verification / password reset (deferred)
 
 ## 12. Open questions
 
-- ~~Cookie session vs bearer JWT for SPA?~~ → Cookie sessions ([ADR 0003](../adr/0003-cookie-sessions.md))
+- ~~Cookie session vs bearer JWT for SPA?~~ → JWT access + refresh in HttpOnly cookies ([ADR 0003](../adr/0003-jwt-cookie-auth.md))
 - Email verification required before feed personalization?

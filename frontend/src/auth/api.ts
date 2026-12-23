@@ -5,6 +5,10 @@ export function fetchMe(): Promise<AuthUser> {
   return request<AuthUser>('/api/v1/me')
 }
 
+export function refreshSession(): Promise<AuthUser> {
+  return request<AuthUser>('/api/v1/auth/refresh', { method: 'POST' })
+}
+
 export function register(
   email: string,
   password: string,
@@ -31,8 +35,15 @@ export function logout(): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>('/api/v1/auth/logout', { method: 'POST' })
 }
 
+/** Load the current user. On 401, try one silent refresh, then retry /me once. */
 export async function fetchMeOrNull(): Promise<AuthUser | null> {
   try {
+    return await fetchMe()
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.status !== 401) throw err
+  }
+  try {
+    await refreshSession()
     return await fetchMe()
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) return null

@@ -8,7 +8,7 @@ from app.adapters.llm import MockLlmClient
 from app.adapters.persistence import (
     InMemoryDiscoveryRepository,
     InMemoryRawItemRepository,
-    InMemorySessionRepository,
+    InMemoryRefreshTokenRepository,
     InMemoryUserRepository,
 )
 from app.adapters.ranking import CompositeRanker
@@ -29,6 +29,7 @@ def settings() -> Settings:
         cors_origins="http://test,http://localhost:5173",
         session_cookie_secure=False,
         auth_rate_limit_per_minute=100,
+        jwt_secret="test-jwt-secret-value-for-unit-tests",
     )
 
 
@@ -40,7 +41,8 @@ def container(settings: Settings) -> AppContainer:
         raw_items=InMemoryRawItemRepository(),
         discoveries=InMemoryDiscoveryRepository(),
         users=InMemoryUserRepository(),
-        sessions=InMemorySessionRepository(),
+        refresh_tokens=InMemoryRefreshTokenRepository(),
+
         llm=MockLlmClient(),
         ranker=CompositeRanker(),
     )

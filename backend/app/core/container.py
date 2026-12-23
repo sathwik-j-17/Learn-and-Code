@@ -4,6 +4,7 @@ import time
 from dataclasses import dataclass, field
 from uuid import uuid4
 
+from app.adapters.auth import JwtTokenService
 from app.adapters.collectors import HttpxFetcher, build_collectors
 from app.adapters.collectors.http import HttpFetcher
 from app.adapters.embeddings import GeminiEmbedder
@@ -13,13 +14,13 @@ from app.adapters.llm.prompt_guard import GroqPromptGuard
 from app.adapters.llm.prompts import PROMPT_VERSION
 from app.adapters.persistence import (
     InMemoryIngestRunRepository,
-    InMemorySessionRepository,
+    InMemoryRefreshTokenRepository,
     InMemoryUserRepository,
     MongoDiscoveryRepository,
     MongoEmbeddingStore,
     MongoIngestRunRepository,
     MongoRawItemRepository,
-    MongoSessionRepository,
+    MongoRefreshTokenRepository,
     MongoTokenLedger,
     MongoUserRepository,
 )
@@ -54,7 +55,8 @@ from app.domain.ports import (
     PromptGuard,
     Ranker,
     RawItemRepository,
-    SessionRepository,
+    RefreshTokenRepository,
+    TokenService,
     UserRepository,
 )
 from app.domain.query import ParsedQuery
@@ -93,7 +95,8 @@ class AppContainer:
     embedding_store: EmbeddingStore | None = None
     vector_index: VectorIndex | None = None
     users: UserRepository = field(default_factory=InMemoryUserRepository)
-    sessions: SessionRepository = field(default_factory=InMemorySessionRepository)
+    refresh_tokens: RefreshTokenRepository = field(default_factory=InMemoryRefreshTokenRepository)
+    token_service: TokenService | None = None
     auth_limiter: SlidingWindowRateLimiter | None = None
     _semantic: SemanticSearch | None = field(default=None, init=False, repr=False)
 
@@ -124,12 +127,19 @@ class AppContainer:
             self.auth_limiter = SlidingWindowRateLimiter(
                 [(self.settings.auth_rate_limit_per_minute, 60)]
             )
+        if self.token_service is None:
+            self.token_service = JwtTokenService(
+                self.settings.jwt_secret,
+                self.settings.jwt_access_ttl_minutes,
+            )
 
     def auth(self) -> AuthService:
+        assert self.token_service is not None
         return AuthService(
             users=self.users,
-            sessions=self.sessions,
-            session_ttl_days=self.settings.session_ttl_days,
+            refresh_tokens=self.refresh_tokens,
+            tokens=self.token_service,
+            refresh_ttl_days=self.settings.refresh_ttl_days,
             password_min_length=self.settings.auth_password_min_length,
         )
 
@@ -379,7 +389,7 @@ def build_container(settings: Settings | None = None) -> AppContainer:
         discoveries=MongoDiscoveryRepository(),
         ingest_runs=MongoIngestRunRepository(),
         users=MongoUserRepository(),
-        sessions=MongoSessionRepository(),
+        refresh_tokens=MongoRefreshTokenRepository(),
         llm=build_llm_client(cfg, usage, ledger=ledger),
         usage=usage,
         ranker=CompositeRanker(),

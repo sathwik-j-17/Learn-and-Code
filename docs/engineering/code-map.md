@@ -87,7 +87,8 @@ core/scheduler (APScheduler) or POST /api/v1/pipeline/run (X-Pipeline-Token)
 | Port | Version | Responsibility |
 |---|---|---|
 | `UserRepository` | V2 | Users + prefs |
-| `SessionRepository` | V2 | Opaque session hashes |
+| `RefreshTokenRepository` | V2 | Opaque refresh-token hashes |
+| `TokenService` | V2 | Issue/verify access JWT |
 | `DeviceRepository` | V3 | Push subscriptions |
 | `ReelExtractor` | V4 | Media metadata/transcript |
 | `ModerationService` | V4 | Approve/hide/report |
@@ -118,7 +119,7 @@ core/scheduler (APScheduler) or POST /api/v1/pipeline/run (X-Pipeline-Token)
 | `SCHEDULER_ENABLED`, `INGEST_INTERVAL_MINUTES`, `PIPELINE_TOKEN` | ops |
 | `CHAT_RATE_LIMIT_*`, `SUMMARY_RATE_LIMIT_PER_MINUTE`, `TRUST_PROXY_HEADERS`, `FEED_MAX_PER_SOURCE`, `ARTICLE_FETCH_*` | API guards / feed |
 | `VITE_API_URL` | frontend client |
-| `SESSION_TTL_DAYS`, `SESSION_COOKIE_NAME`, `SESSION_COOKIE_SECURE`, `AUTH_RATE_LIMIT_PER_MINUTE`, `AUTH_PASSWORD_MIN_LENGTH` | V2 Layer-1 auth |
+| `JWT_SECRET`, `JWT_ACCESS_TTL_MINUTES`, `REFRESH_TTL_DAYS`, `ACCESS_COOKIE_NAME`, `REFRESH_COOKIE_NAME`, `SESSION_COOKIE_SECURE`, `AUTH_RATE_LIMIT_PER_MINUTE`, `AUTH_PASSWORD_MIN_LENGTH` | V2 Layer-1 auth |
 | Future: `VAPID_*`, `REDIS_URL`, `META_*` | V3+ |
 
 Keep secrets in `.env` only; document keys in `.env.example` and [dependencies.md](../dependencies.md).

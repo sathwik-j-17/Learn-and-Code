@@ -1,4 +1,4 @@
-"""User identity for V2 Layer-1 auth (cookie sessions)."""
+"""User identity for V2 Layer-1 auth (JWT access + refresh tokens)."""
 
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -30,8 +30,8 @@ class User:
 
 
 @dataclass
-class Session:
-    """Server-side session. ``token_hash`` is the only stored form of the cookie value."""
+class RefreshToken:
+    """Opaque refresh credential. ``token_hash`` is the only stored form of the cookie value."""
 
     id: str
     user_id: str
@@ -39,6 +39,22 @@ class Session:
     expires_at: datetime
     created_at: datetime = field(default_factory=utc_now)
     revoked_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class AccessClaims:
+    """Verified access JWT payload."""
+
+    user_id: str
+    role: str
+
+
+@dataclass(frozen=True)
+class TokenPair:
+    """Raw tokens issued together. Never persist the raw refresh value."""
+
+    access_token: str
+    refresh_token: str
 
 
 @dataclass(frozen=True)

@@ -9,7 +9,7 @@ from app.adapters.persistence.documents import (
     IngestRunDocument,
     LlmDailyUsageDocument,
     RawItemDocument,
-    SessionDocument,
+    RefreshTokenDocument,
     UserDocument,
 )
 from app.core.settings import Settings
@@ -28,7 +28,7 @@ async def init_db(settings: Settings) -> AsyncMongoClient:
             LlmDailyUsageDocument,
             EmbeddingDocument,
             UserDocument,
-            SessionDocument,
+            RefreshTokenDocument,
         ],
     )
     logger.info("MongoDB initialized db=%s", settings.mongodb_db)

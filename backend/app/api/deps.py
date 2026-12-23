@@ -14,8 +14,8 @@ def get_container(request: Request) -> AppContainer:
 
 async def get_optional_user(request: Request) -> PublicUser | None:
     container = get_container(request)
-    raw = request.cookies.get(container.settings.session_cookie_name)
-    return await container.auth().get_current_user(raw)
+    access = request.cookies.get(container.settings.access_cookie_name)
+    return await container.auth().get_current_user(access)
 
 
 async def require_user(

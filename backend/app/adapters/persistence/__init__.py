@@ -12,9 +12,9 @@ from app.adapters.persistence.mongo import (
     MongoTokenLedger,
 )
 from app.adapters.persistence.users import (
-    InMemorySessionRepository,
+    InMemoryRefreshTokenRepository,
     InMemoryUserRepository,
-    MongoSessionRepository,
+    MongoRefreshTokenRepository,
     MongoUserRepository,
 )
 
@@ -23,13 +23,13 @@ __all__ = [
     "InMemoryEmbeddingStore",
     "InMemoryIngestRunRepository",
     "InMemoryRawItemRepository",
-    "InMemorySessionRepository",
+    "InMemoryRefreshTokenRepository",
     "InMemoryUserRepository",
     "MongoDiscoveryRepository",
     "MongoEmbeddingStore",
     "MongoIngestRunRepository",
     "MongoRawItemRepository",
-    "MongoSessionRepository",
+    "MongoRefreshTokenRepository",
     "MongoTokenLedger",
     "MongoUserRepository",
 ]

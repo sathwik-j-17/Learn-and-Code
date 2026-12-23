@@ -86,7 +86,7 @@ Vite + React + TypeScript. Talks only to the public REST API (`/api/v1/*`). Card
 
 ### Auth (V2 Layer-1)
 
-Opaque sessions in an HttpOnly cookie (`radar_session`); password hashes are Argon2id. See [ADR 0003](./adr/0003-cookie-sessions.md). Public feed/search/summarize/chat stay anonymous. `GET /api/v1/me` requires a valid session.
+Short-lived JWT access + rotating refresh in HttpOnly cookies; password hashes are Argon2id. See [ADR 0003](./adr/0003-jwt-cookie-auth.md). Public feed/search/summarize/chat stay anonymous. `GET /api/v1/me` requires a valid access JWT.
 
 ## Related docs
 

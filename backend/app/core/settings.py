@@ -100,9 +100,13 @@ class Settings(BaseSettings):
     # (header X-Pipeline-Token). Empty = open, for local dev only.
     pipeline_token: str = ""
 
-    # V2 Layer-1 auth: opaque sessions in an HttpOnly cookie (see ADR 0003).
-    session_ttl_days: int = 14
-    session_cookie_name: str = "radar_session"
+    # V2 Layer-1 auth: JWT access + rotating refresh in HttpOnly cookies (ADR 0003).
+    # Change JWT_SECRET outside local/dev; never commit a production value.
+    jwt_secret: str = "dev-only-change-me-jwt-secret-not-for-production"
+    jwt_access_ttl_minutes: int = 30
+    refresh_ttl_days: int = 14
+    access_cookie_name: str = "radar_access"
+    refresh_cookie_name: str = "radar_refresh"
     # Secure cookies require HTTPS. Leave false for local HTTP; true on Render.
     session_cookie_secure: bool = False
     auth_rate_limit_per_minute: int = 10

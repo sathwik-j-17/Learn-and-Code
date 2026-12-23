@@ -7,7 +7,7 @@ React + Vite + TypeScript discovery feed UI.
 ```bash
 cd frontend
 npm install
-# Leave VITE_API_URL unset: Vite proxies /api to :8000 so session cookies work same-origin.
+# Leave VITE_API_URL unset: Vite proxies /api to :8000 so auth cookies work same-origin.
 ```
 
 ## Run
@@ -22,7 +22,7 @@ Open http://localhost:5173
 
 The home page has one box for searching and asking, type chips (All, Papers, Models, Repos, News) and an **Ask AI** panel on the right (a bottom sheet on phones). Opening a card generates its summary and offers a **Summary | Ask AI** tab bar; Ask AI is about that post, or all posts.
 
-**Log in / Register** live in the top bar (`/login`, `/register`). Auth uses an HttpOnly session cookie; the public feed works without an account.
+**Log in / Register** live in the top bar (`/login`, `/register`). Auth uses HttpOnly JWT access and refresh cookies; the public feed works without an account.
 
 Visitors do not see the operator buttons. Open the site once with `?operator=1` to show **Refresh sources** and **Reload feed** in that browser (`?operator=0` hides them again). Refreshing needs the backend, Mongo and, when set, the pipeline token.
 
@@ -39,7 +39,7 @@ npm run build   # tsc typecheck + Vite build
 ```text
 src/
   api/           HTTP client (credentials: include)
-  auth/          AuthContext, session API helpers
+  auth/          AuthContext, login/refresh API helpers
   pages/         HomePage, LoginPage, RegisterPage
   components/    DiscoveryCard (raw card), Feed, FilterChips, Omnibox, ResultsBar, AskPanel,
                  AskLauncher, DiscoveryDetail (summary on open), ChatPane

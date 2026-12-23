@@ -14,6 +14,7 @@ This document lists **current** runtime dependencies and **planned** ones by ver
 | `httpx` | Outbound HTTP (LLM + live collectors + article fetch) |
 | `apscheduler` (3.x) | Periodic ingest inside the API process |
 | `argon2-cffi` | Argon2id password hashing (V2 Layer-1 auth) |
+| `PyJWT` | Sign/verify short-lived access JWTs (V2 Layer-1 auth) |
 | `python-dotenv` | Local env loading |
 | `pytest`, `pytest-asyncio`, `ruff` | Dev/test/lint |
 
@@ -59,10 +60,10 @@ This document lists **current** runtime dependencies and **planned** ones by ver
 
 | Dependency | Purpose | Notes |
 |---|---|---|
-| `argon2-cffi` | Password hashing (Argon2id) | In use for Layer-1 cookie sessions (ADR 0003) |
+| `argon2-cffi` | Password hashing (Argon2id) | In use for Layer-1 (ADR 0003) |
+| `PyJWT` | Access JWTs (`HS256`) | Layer-1; refresh stays opaque and DB-backed |
 | Email provider (Resend/SES/Postmark) | Password reset | Deferred past Layer-1 |
 | Optional OAuth (Google/GitHub) | Social login | Not required for V2 exit |
-| Optional JWT (`PyJWT`) | Access tokens | Not used in Layer-1; opaque sessions instead |
 
 ### V3 — Minimal app
 
