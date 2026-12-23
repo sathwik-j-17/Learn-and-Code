@@ -5,8 +5,14 @@ from httpx import ASGITransport, AsyncClient
 
 from app.adapters.collectors import build_stub_collectors
 from app.adapters.llm import MockLlmClient
-from app.adapters.persistence import InMemoryDiscoveryRepository, InMemoryRawItemRepository
+from app.adapters.persistence import (
+    InMemoryDiscoveryRepository,
+    InMemoryRawItemRepository,
+    InMemoryRefreshTokenRepository,
+    InMemoryUserRepository,
+)
 from app.adapters.ranking import CompositeRanker
+from app.api.v1.auth import router as auth_router
 from app.api.v1.routes import router
 from app.core.container import AppContainer
 from app.core.settings import Settings
@@ -18,6 +24,12 @@ def settings() -> Settings:
         use_mock_llm=True,
         llm_provider="mock",
         mongodb_uri="mongodb://localhost:27017",
+        # Keep ops endpoints open in unit tests even if .env has PIPELINE_TOKEN.
+        pipeline_token="",
+        cors_origins="http://test,http://localhost:5173",
+        session_cookie_secure=False,
+        auth_rate_limit_per_minute=100,
+        jwt_secret="test-jwt-secret-value-for-unit-tests",
     )
 
 
@@ -28,6 +40,9 @@ def container(settings: Settings) -> AppContainer:
         collectors=build_stub_collectors(),
         raw_items=InMemoryRawItemRepository(),
         discoveries=InMemoryDiscoveryRepository(),
+        users=InMemoryUserRepository(),
+        refresh_tokens=InMemoryRefreshTokenRepository(),
+
         llm=MockLlmClient(),
         ranker=CompositeRanker(),
     )
@@ -38,11 +53,13 @@ def app(container: AppContainer) -> FastAPI:
     application = FastAPI(title="AI Knowledge Radar Test")
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=container.settings.cors_origin_list,
+        allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
     application.include_router(router)
+    application.include_router(auth_router)
     application.state.container = container
     return application
 

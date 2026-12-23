@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ApiError, fetchFeed, runPipeline } from '../api/client'
+import { useAuth } from '../auth/AuthContext'
+import { navigate } from '../auth/path'
 import { AskLauncher } from '../components/AskLauncher'
 import { markAskSeen } from '../components/askSeen'
 import { AskPanel, type AskScope } from '../components/AskPanel'
@@ -20,6 +22,7 @@ function wideScreen(): boolean {
 }
 
 export function HomePage() {
+  const { user, loading: authLoading, logout } = useAuth()
   const [filter, setFilter] = useState<FeedFilter>('all')
   const [items, setItems] = useState<FeedItem[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -137,6 +140,29 @@ export function HomePage() {
           <span className="topbar__tag">Ranked AI news, papers, models and repos</span>
         </div>
         <Omnibox search={search} onAsk={openAsk} />
+        <div className="topbar__auth" aria-label="Account">
+          {authLoading ? (
+            <span className="muted">…</span>
+          ) : user ? (
+            <>
+              <span className="topbar__user" title={user.email}>
+                {user.display_name}
+              </span>
+              <button type="button" className="secondary" onClick={() => void logout()}>
+                Log out
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="secondary" onClick={() => navigate('login')}>
+                Log in
+              </button>
+              <button type="button" onClick={() => navigate('register')}>
+                Register
+              </button>
+            </>
+          )}
+        </div>
       </header>
 
       <FilterChips

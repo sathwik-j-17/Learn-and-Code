@@ -84,6 +84,10 @@ Every call logs provider, model, tokens, latency and estimated USD cost (`llm_ca
 
 Vite + React + TypeScript. Talks only to the public REST API (`/api/v1/*`). Cards show raw items filtered by type chips (All, Papers, Models, Repos, News); opening one generates the cached explanation with a loading state, then shows progressive depth. A right-hand Ask AI panel (bottom sheet on phones) answers about the opened post or across the library; conversations are kept per scope in the browser tab.
 
+### Auth (V2 Layer-1)
+
+Short-lived JWT access + rotating refresh in HttpOnly cookies; password hashes are Argon2id. See [ADR 0003](./adr/0003-jwt-cookie-auth.md). Public feed/search/summarize/chat stay anonymous. `GET /api/v1/me` requires a valid access JWT.
+
 ## Related docs
 
 - [Docs index](./README.md)

@@ -1,6 +1,6 @@
 # V2 — Accounts, authentication, authorization & personalization
 
-**Status:** `planned`  
+**Status:** `in_progress` (Layer-1 identity: JWT + HttpOnly cookies)  
 **Depends on:** V1 live feed useful enough to personalize  
 **Unlocks:** V3 push sync, V4 UGC authorship, V5 user-scoped chat
 
@@ -28,13 +28,13 @@ Without turning the feed into an infinite recommendation rabbit hole.
 
 | Capability | Requirement |
 |---|---|
-| Register | Email + password (min length / breach checks TBD); optional OAuth later (Google/GitHub) |
-| Login | Issue access token (+ refresh token) |
-| Logout | Revoke refresh token / clear session |
-| Password reset | Email link flow (provider TBD) |
-| Session | Prefer short-lived JWT access (15–60m) + rotating refresh |
+| Register | Email + password (min length 10); optional OAuth later (Google/GitHub) |
+| Login | Issue JWT access + rotating refresh; set HttpOnly cookies |
+| Logout | Revoke refresh token + clear both cookies |
+| Password reset | Email link flow (provider TBD; deferred past Layer-1) |
+| Session | Access JWT (`radar_access`, 30m) + refresh (`radar_refresh`, 14d, hash in Mongo) ([ADR 0003](../adr/0003-jwt-cookie-auth.md)) |
 
-**Store:** password hashes with strong KDF (Argon2id or bcrypt with high cost). Never store plaintext.
+**Store:** password hashes with Argon2id. Never store plaintext.
 
 ### 3.2 Authorization (AuthZ)
 
@@ -86,14 +86,14 @@ Still enforce max feed size and diversity caps.
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| POST | `/api/v1/auth/register` | public | Create user |
-| POST | `/api/v1/auth/login` | public | Tokens |
-| POST | `/api/v1/auth/refresh` | refresh | New access token |
-| POST | `/api/v1/auth/logout` | user | Revoke |
-| GET/PATCH | `/api/v1/me` | user | Profile + prefs |
-| GET | `/api/v1/feed` | optional | Personalized if authed |
-| GET/POST/DELETE | `/api/v1/me/bookmarks` | user | Bookmarks |
-| PUT | `/api/v1/me/discoveries/{id}/state` | user | read/feedback |
+| POST | `/api/v1/auth/register` | public | Create user + access/refresh cookies |
+| POST | `/api/v1/auth/login` | public | Access + refresh cookies |
+| POST | `/api/v1/auth/refresh` | refresh cookie | Rotate refresh + new access JWT |
+| POST | `/api/v1/auth/logout` | cookie | Revoke refresh |
+| GET | `/api/v1/me` | user | Profile (prefs PATCH later) |
+| GET | `/api/v1/feed` | optional | Personalized if authed (later) |
+| GET/POST/DELETE | `/api/v1/me/bookmarks` | user | Bookmarks (later) |
+| PUT | `/api/v1/me/discoveries/{id}/state` | user | read/feedback (later) |
 
 ## 4. Non-functional
 
@@ -110,13 +110,13 @@ users
   id, email, password_hash, display_name, role, prefs, timestamps, disabled
 
 refresh_tokens
-  id, user_id, token_hash, expires_at, revoked_at
+  id, user_id, token_hash, expires_at, created_at, revoked_at
 
-user_discovery_state
+user_discovery_state   (later)
   user_id, discovery_id, read_at, bookmarked_at, feedback (-1|0|1)
 ```
 
-Indexes: unique email; `(user_id, discovery_id)` unique.
+Indexes: unique email; unique `token_hash`; `(user_id, discovery_id)` unique when bookmarks land.
 
 ## 6. UI / UX
 
@@ -129,9 +129,10 @@ Indexes: unique email; `(user_id, discovery_id)` unique.
 
 | Dependency | Why |
 |---|---|
-| `python-jose` / PyJWT + passlib/argon2 | Tokens + hashing |
-| Email provider (Resend/SES/Postmark) | Password reset (can defer) |
-| Frontend auth storage | memory + httpOnly cookie preferred over localStorage |
+| `argon2-cffi` | Argon2id password hashing |
+| `PyJWT` | Access JWT (`HS256`) |
+| Email provider (Resend/SES/Postmark) | Password reset (deferred) |
+| Frontend auth | HttpOnly access/refresh cookies via `credentials: "include"`; silent refresh on 401; Vite `/api` proxy in dev |
 
 See also [dependencies.md](../dependencies.md).
 
@@ -159,12 +160,19 @@ Suggested packages:
 
 ## 10. Exit criteria
 
-- [ ] Register/login/logout work end-to-end
-- [ ] JWT (or session) required for mutating user state
-- [ ] Role checks enforced on admin/moderator routes (even if UI not ready)
+### Layer-1 identity (this slice)
+
+- [x] Register/login/logout/refresh work end-to-end (JWT + refresh in HttpOnly cookies)
+- [x] Valid access JWT required for `GET /api/v1/me`
+- [x] Role stored on user and in access JWT claims; admin routes still deferred
+- [x] Security basics: hashed passwords, rate-limited login, no secrets in responses
+- [x] Unauthenticated feed still works
+
+### Full V2 (later)
+
 - [ ] Topic prefs change feed ordering in a documented way
 - [ ] Bookmarks persist per user
-- [ ] Security basics: hashed passwords, rate-limited login, no secrets in responses
+- [ ] Role checks enforced on admin/moderator routes (even if UI not ready)
 
 ## 11. Out of scope
 
@@ -172,8 +180,10 @@ Suggested packages:
 - Team/org accounts
 - Complex ML recommenders
 - Billing / subscriptions
+- Putting JWTs in `localStorage` (cookies only; see ADR 0003)
+- Email verification / password reset (deferred)
 
 ## 12. Open questions
 
-- Cookie session vs bearer JWT for SPA?
+- ~~Cookie session vs bearer JWT for SPA?~~ → JWT access + refresh in HttpOnly cookies ([ADR 0003](../adr/0003-jwt-cookie-auth.md))
 - Email verification required before feed personalization?

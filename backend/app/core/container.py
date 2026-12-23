@@ -4,6 +4,7 @@ import time
 from dataclasses import dataclass, field
 from uuid import uuid4
 
+from app.adapters.auth import JwtTokenService
 from app.adapters.collectors import HttpxFetcher, build_collectors
 from app.adapters.collectors.http import HttpFetcher
 from app.adapters.embeddings import GeminiEmbedder
@@ -13,11 +14,15 @@ from app.adapters.llm.prompt_guard import GroqPromptGuard
 from app.adapters.llm.prompts import PROMPT_VERSION
 from app.adapters.persistence import (
     InMemoryIngestRunRepository,
+    InMemoryRefreshTokenRepository,
+    InMemoryUserRepository,
     MongoDiscoveryRepository,
     MongoEmbeddingStore,
     MongoIngestRunRepository,
     MongoRawItemRepository,
+    MongoRefreshTokenRepository,
     MongoTokenLedger,
+    MongoUserRepository,
 )
 from app.adapters.ranking import CompositeRanker
 from app.adapters.ratelimit import SlidingWindowRateLimiter
@@ -25,6 +30,7 @@ from app.adapters.related import SemanticScholarClient
 from app.adapters.search import build_live_sources
 from app.adapters.search.live import LiveSource
 from app.adapters.search.tavily import TavilySearch
+from app.application.auth import AuthService
 from app.application.chat import ChatWithItem, StudyChat
 from app.application.dto import PipelineRunResult
 from app.application.embeddings import EmbedPending, SemanticSearch, VectorIndex
@@ -49,6 +55,9 @@ from app.domain.ports import (
     PromptGuard,
     Ranker,
     RawItemRepository,
+    RefreshTokenRepository,
+    TokenService,
+    UserRepository,
 )
 from app.domain.query import ParsedQuery
 
@@ -85,6 +94,10 @@ class AppContainer:
     embedder: Embedder | None = None
     embedding_store: EmbeddingStore | None = None
     vector_index: VectorIndex | None = None
+    users: UserRepository = field(default_factory=InMemoryUserRepository)
+    refresh_tokens: RefreshTokenRepository = field(default_factory=InMemoryRefreshTokenRepository)
+    token_service: TokenService | None = None
+    auth_limiter: SlidingWindowRateLimiter | None = None
     _semantic: SemanticSearch | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -110,6 +123,25 @@ class AppContainer:
             self.summary_limiter = SlidingWindowRateLimiter(
                 [(self.settings.summary_rate_limit_per_minute, 60)]
             )
+        if self.auth_limiter is None:
+            self.auth_limiter = SlidingWindowRateLimiter(
+                [(self.settings.auth_rate_limit_per_minute, 60)]
+            )
+        if self.token_service is None:
+            self.token_service = JwtTokenService(
+                self.settings.jwt_secret,
+                self.settings.jwt_access_ttl_minutes,
+            )
+
+    def auth(self) -> AuthService:
+        assert self.token_service is not None
+        return AuthService(
+            users=self.users,
+            refresh_tokens=self.refresh_tokens,
+            tokens=self.token_service,
+            refresh_ttl_days=self.settings.refresh_ttl_days,
+            password_min_length=self.settings.auth_password_min_length,
+        )
 
     def run_ingest(self) -> RunIngest:
         return RunIngest(collectors=self.collectors, raw_items=self.raw_items)
@@ -356,6 +388,8 @@ def build_container(settings: Settings | None = None) -> AppContainer:
         raw_items=raw_items,
         discoveries=MongoDiscoveryRepository(),
         ingest_runs=MongoIngestRunRepository(),
+        users=MongoUserRepository(),
+        refresh_tokens=MongoRefreshTokenRepository(),
         llm=build_llm_client(cfg, usage, ledger=ledger),
         usage=usage,
         ranker=CompositeRanker(),
