@@ -253,6 +253,13 @@ class HealthResponse(BaseModel):
     next_ingest_at: datetime | None = None
     pipeline_protected: bool = False
     last_ingest: LastIngestOut | None = None
+    # "ok" | "error" | "unknown" (unknown = in-memory tests with no Mongo client).
+    mongo: str = "unknown"
+
+
+class ReadyResponse(BaseModel):
+    status: str
+    mongo: str
 
 
 class UsageRow(BaseModel):

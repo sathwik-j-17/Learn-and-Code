@@ -1,8 +1,10 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pymongo.errors import PyMongoError
 
 from app.api.v1.routes import router
 from app.core.container import build_container
@@ -53,6 +55,11 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(router)
+
+    @app.exception_handler(PyMongoError)
+    async def mongo_unavailable(_request: Request, exc: PyMongoError) -> JSONResponse:
+        logger.warning("MongoDB error: %s", type(exc).__name__)
+        return JSONResponse(status_code=503, content={"detail": "Database unavailable"})
     # Registered last so it can never shadow an API route.
     if mount_frontend(app, resolve_dist_dir(settings.frontend_dist_dir)):
         logger.info("Serving frontend from %s", resolve_dist_dir(settings.frontend_dist_dir))

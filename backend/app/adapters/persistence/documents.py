@@ -29,6 +29,8 @@ class RawItemDocument(Document):
     class Settings:
         name = "raw_items"
         indexes = [
+            # Unique indexes are created in init_db after a duplicate scan so an
+            # existing database with duplicates still starts (see core/database.py).
             "content_hash",
             "url",
             "canonical_url",

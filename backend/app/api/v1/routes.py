@@ -19,6 +19,7 @@ from app.api.v1.schemas import (
     PipelineRunResponse,
     QuotaOut,
     QuotaResponse,
+    ReadyResponse,
     RelatedPaperOut,
     RelatedPapersResponse,
     RunsResponse,
@@ -40,6 +41,7 @@ from app.application.dto import (
 from app.application.list_feed import to_feed_item
 from app.application.search import SearchFilters
 from app.core.container import AppContainer, IngestAlreadyRunningError
+from app.core.database import ping_db
 from app.core.scheduler import next_run_time
 from app.domain.entities import ChatMessage, FeedItem, IngestRunRecord, RankedDiscovery, utc_now
 from app.domain.enums import FeedSection, ItemKind
@@ -151,16 +153,27 @@ def _discovery_out(item: RankedDiscovery) -> DiscoveryOut:
     )
 
 
+async def _mongo_status(request: Request) -> str:
+    client = getattr(request.app.state, "mongo_client", None)
+    if client is None:
+        return "unknown"
+    return "ok" if await ping_db(client) else "error"
+
+
 @router.get("/health", response_model=HealthResponse)
 async def health(request: Request) -> HealthResponse:
+    """Liveness: the process is up. Always HTTP 200 so Render's health check stays
+    green during a brief Mongo blip. ``mongo`` reports connectivity; use ``/ready``
+    when a 503 on a dead database is required."""
     container = _container(request)
     settings = container.settings
     llm = container.llm
     last_ingest = await _last_ingest(container)
     name = getattr(llm, "name", settings.llm_provider)
     model = getattr(llm, "model", "")
+    mongo = await _mongo_status(request)
     return HealthResponse(
-        status="ok",
+        status="ok" if mongo != "error" else "degraded",
         use_mock_llm=name == "mock",
         llm_provider=name,
         llm_model=model,
@@ -171,7 +184,17 @@ async def health(request: Request) -> HealthResponse:
         next_ingest_at=next_run_time(getattr(request.app.state, "scheduler", None)),
         pipeline_protected=bool(settings.pipeline_token),
         last_ingest=last_ingest,
+        mongo=mongo,
     )
+
+
+@router.get("/ready", response_model=ReadyResponse)
+async def ready(request: Request) -> ReadyResponse:
+    """Readiness: 503 when MongoDB does not answer a ping."""
+    mongo = await _mongo_status(request)
+    if mongo == "error":
+        raise HTTPException(status_code=503, detail="MongoDB is unavailable")
+    return ReadyResponse(status="ok", mongo=mongo)
 
 
 async def _last_ingest(container: AppContainer) -> LastIngestOut | None:

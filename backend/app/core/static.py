@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 # Paths owned by the API. An unknown path below one of these is a real 404, not the SPA.
-RESERVED_PREFIXES = ("api", "ops", "docs", "redoc", "openapi.json", "health")
+RESERVED_PREFIXES = ("api", "ops", "docs", "redoc", "openapi.json", "health", "ready")
 
 _NO_CACHE = {"Cache-Control": "no-cache"}
 _IMMUTABLE = "public, max-age=31536000, immutable"

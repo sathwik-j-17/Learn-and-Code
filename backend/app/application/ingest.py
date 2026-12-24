@@ -6,6 +6,7 @@ from uuid import uuid4
 from app.application.dto import PipelineRunResult, SourceRunResult
 from app.domain.entities import CollectedItem, RawItemRecord, utc_now
 from app.domain.enums import ProcessingStatus
+from app.domain.errors import DuplicateItemError
 from app.domain.hashing import canonicalize_url, content_hash
 from app.domain.metadata import with_keywords
 from app.domain.ports import Collector, RawItemRepository
@@ -121,26 +122,39 @@ async def store_item(
             await raw_items.set_origin(existing.id, "collected")
             existing.origin = "collected"
         return existing, False
-    record = await raw_items.save(
-        RawItemRecord(
-            id=str(uuid4()),
-            source_name=item.source_name,
-            source_type=item.source_type,
-            title=item.title.strip(),
-            url=item.url,
-            canonical_url=canonicalize_url(item.url),
-            extracted_content=item.extracted_content,
-            content_hash=digest,
-            processing_status=ProcessingStatus.COLLECTED,
-            collected_at=utc_now(),
-            published_at=item.published_at,
-            external_id=item.external_id,
-            metrics=dict(item.metrics),
-            tags=list(item.tags),
-            extra=with_keywords(
-                dict(item.extra), item.title, item.extracted_content, item.url, list(item.tags)
-            ),
-            origin=origin,
+    try:
+        record = await raw_items.save(
+            RawItemRecord(
+                id=str(uuid4()),
+                source_name=item.source_name,
+                source_type=item.source_type,
+                title=item.title.strip(),
+                url=item.url,
+                canonical_url=canonicalize_url(item.url),
+                extracted_content=item.extracted_content,
+                content_hash=digest,
+                processing_status=ProcessingStatus.COLLECTED,
+                collected_at=utc_now(),
+                published_at=item.published_at,
+                external_id=item.external_id,
+                metrics=dict(item.metrics),
+                tags=list(item.tags),
+                extra=with_keywords(
+                    dict(item.extra), item.title, item.extracted_content, item.url, list(item.tags)
+                ),
+                origin=origin,
+            )
         )
-    )
+    except DuplicateItemError:
+        existing = await raw_items.find_by_content_hash(digest)
+        if existing is None:
+            existing = await raw_items.find_by_url(item.url)
+        if existing is None:
+            raise
+        if item.metrics:
+            await raw_items.update_metrics(existing.id, dict(item.metrics))
+        if existing.origin == "web" and origin == "collected":
+            await raw_items.set_origin(existing.id, "collected")
+            existing.origin = "collected"
+        return existing, False
     return record, True
