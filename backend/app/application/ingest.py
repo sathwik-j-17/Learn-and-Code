@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import time
 from collections.abc import Collection, Sequence
@@ -26,20 +27,47 @@ class RunIngest:
         self,
         collectors: Sequence[Collector],
         raw_items: RawItemRepository,
+        concurrency: int = 4,
+        source_timeout_seconds: float = 45.0,
     ) -> None:
         self._collectors = collectors
         self._raw_items = raw_items
+        self._concurrency = max(1, concurrency)
+        self._source_timeout = source_timeout_seconds
 
     async def execute(self, due: Collection[str] | None = None) -> PipelineRunResult:
         """Run every collector, or only those named in `due` (the others are reported as
         `not_due`). `due=None` means all of them."""
         result = PipelineRunResult()
         started = time.perf_counter()
+        pending: list[Collector] = []
+        slots: list[SourceRunResult | None] = []
         for collector in self._collectors:
             if due is not None and collector.name not in due:
-                result.sources.append(SourceRunResult(source_name=collector.name, not_due=True))
+                slots.append(SourceRunResult(source_name=collector.name, not_due=True))
                 continue
-            source_result = await self._run_source(collector)
+            slots.append(None)
+            pending.append(collector)
+
+        semaphore = asyncio.Semaphore(self._concurrency)
+
+        async def run_one(collector: Collector) -> SourceRunResult:
+            async with semaphore:
+                try:
+                    return await asyncio.wait_for(
+                        self._run_source(collector), timeout=self._source_timeout
+                    )
+                except TimeoutError:
+                    return SourceRunResult(
+                        source_name=collector.name,
+                        errors=[f"TimeoutError: source exceeded {self._source_timeout:.0f}s"],
+                    )
+
+        finished = await asyncio.gather(*(run_one(c) for c in pending))
+        done = iter(finished)
+        for index, slot in enumerate(slots):
+            source_result = slot if slot is not None else next(done)
+            slots[index] = source_result
             result.sources.append(source_result)
             result.total_created += source_result.created
         result.duration_ms = _elapsed_ms(started)
@@ -65,6 +93,7 @@ class RunIngest:
             return source_result
 
         source_result.collected = len(items)
+        source_result.errors.extend(getattr(collector, "partial_errors", []) or [])
         for item in items:
             if not item.title.strip() or not item.url.strip() or not is_http_url(item.url):
                 source_result.skipped += 1
@@ -120,6 +149,15 @@ async def store_item(
     if existing is not None:
         if item.metrics:
             await raw_items.update_metrics(existing.id, dict(item.metrics))
+        if (
+            item.title.strip() != existing.title
+            or item.extracted_content != existing.extracted_content
+        ):
+            existing.title = item.title.strip()
+            existing.extracted_content = item.extracted_content
+            existing.content_hash = digest
+            existing.published_at = item.published_at or existing.published_at
+            await raw_items.save(existing)
         if existing.origin == "web" and origin == "collected":
             await raw_items.set_origin(existing.id, "collected")
             existing.origin = "collected"

@@ -71,6 +71,17 @@ class OpenAICompatibleLlmClient:
         self._usage = usage or UsageTracker()
         self._transport = transport
         self._send_reasoning_effort = send_reasoning_effort
+        self._client: httpx.AsyncClient | None = None
+
+    def _http(self) -> httpx.AsyncClient:
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient(timeout=self._timeout, transport=self._transport)
+        return self._client
+
+    async def aclose(self) -> None:
+        if self._client is not None and not self._client.is_closed:
+            await self._client.aclose()
+            self._client = None
 
     @classmethod
     def from_settings(cls, settings, usage: UsageTracker | None = None):  # noqa: ANN001, ANN206
@@ -142,14 +153,11 @@ class OpenAICompatibleLlmClient:
         attempt = 0
         while True:
             try:
-                async with httpx.AsyncClient(
-                    timeout=self._timeout, transport=self._transport
-                ) as client:
-                    response = await client.post(
-                        f"{self._base_url}/chat/completions", headers=headers, json=payload
-                    )
-                    response.raise_for_status()
-                    data = response.json()
+                response = await self._http().post(
+                    f"{self._base_url}/chat/completions", headers=headers, json=payload
+                )
+                response.raise_for_status()
+                data = response.json()
                 content = data["choices"][0]["message"].get("content") or ""
                 if not content.strip():
                     raise ValueError("LLM returned an empty message")

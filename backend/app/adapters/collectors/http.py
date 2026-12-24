@@ -55,16 +55,32 @@ class HttpxFetcher:
         return headers
 
     async def _get(self, url: str, params: dict[str, Any] | None, accept: str) -> httpx.Response:
-        async with httpx.AsyncClient(
-            timeout=self._timeout,
-            follow_redirects=True,
-            transport=self._transport,
-        ) as client:
-            response = await client.get(url, params=params, headers=self._headers(url, accept))
-            response.raise_for_status()
-            if len(response.content) > self._max_bytes:
-                raise ValueError(f"Response from {url} exceeded {self._max_bytes} bytes")
-            return response
+        last_error: Exception | None = None
+        for attempt in range(3):
+            try:
+                async with httpx.AsyncClient(
+                    timeout=self._timeout,
+                    follow_redirects=True,
+                    transport=self._transport,
+                ) as client:
+                    response = await client.get(
+                        url, params=params, headers=self._headers(url, accept)
+                    )
+                    if response.status_code in {429, 502, 503} and attempt < 2:
+                        await asyncio.sleep(0.4 * (attempt + 1))
+                        continue
+                    response.raise_for_status()
+                    if len(response.content) > self._max_bytes:
+                        raise ValueError(f"Response from {url} exceeded {self._max_bytes} bytes")
+                    return response
+            except (httpx.TimeoutException, httpx.NetworkError) as exc:
+                last_error = exc
+                if attempt >= 2:
+                    raise
+                await asyncio.sleep(0.4 * (attempt + 1))
+        if last_error:
+            raise last_error
+        raise RuntimeError(f"GET {url} failed after retries")
 
     async def get_json(self, url: str, params: dict[str, Any] | None = None) -> Any:  # noqa: ANN401
         return (await self._get(url, params, "application/json")).json()

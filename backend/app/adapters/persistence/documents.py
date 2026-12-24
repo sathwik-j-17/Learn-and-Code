@@ -113,6 +113,7 @@ class EmbeddingDocument(Document):
 class IngestRunDocument(Document):
     """One pipeline run. Expires after 60 days so the history never grows without bound."""
 
+    run_id: str = ""
     trigger: str
     started_at: datetime
     finished_at: datetime

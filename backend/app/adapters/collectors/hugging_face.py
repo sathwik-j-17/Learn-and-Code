@@ -27,9 +27,11 @@ class HfDailyPapersCollector:
         payload = await self._http.get_json(f"{HF_API}/daily_papers", {"limit": self._limit})
         return self.parse(payload)
 
-    def parse(self, payload: list[dict[str, Any]]) -> list[CollectedItem]:
+    def parse(self, payload: list[dict[str, Any]] | dict[str, Any]) -> list[CollectedItem]:
+        if not isinstance(payload, list):
+            raise ValueError("HF daily papers API returned a non-list payload")
         items: list[CollectedItem] = []
-        for entry in payload or []:
+        for entry in payload:
             paper = entry.get("paper") or {}
             paper_id = str(paper.get("id") or "").strip()
             title = normalize_ws(paper.get("title") or entry.get("title") or "")

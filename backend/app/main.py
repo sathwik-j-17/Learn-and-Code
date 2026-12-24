@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -42,7 +43,13 @@ async def lifespan(app: FastAPI):
         logger.info("Ingest scheduler started every %d min", settings.ingest_interval_minutes)
     yield
     if app.state.scheduler is not None:
-        app.state.scheduler.shutdown(wait=False)
+        try:
+            await asyncio.wait_for(
+                asyncio.to_thread(app.state.scheduler.shutdown, True), timeout=15
+            )
+        except TimeoutError:
+            logger.warning("scheduler shutdown timed out; forcing stop")
+            app.state.scheduler.shutdown(wait=False)
     await app.state.mongo_client.close()
 
 

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 from beanie import init_beanie
@@ -24,21 +25,32 @@ _UNIQUE_INDEXES: tuple[tuple[type, str, str], ...] = (
 )
 
 
-async def init_db(settings: Settings) -> AsyncMongoClient:
-    client: AsyncMongoClient = AsyncMongoClient(settings.mongodb_uri)
-    await init_beanie(
-        database=client[settings.mongodb_db],
-        document_models=[
-            RawItemDocument,
-            DiscoveryDocument,
-            IngestRunDocument,
-            LlmDailyUsageDocument,
-            EmbeddingDocument,
-        ],
-    )
-    await ensure_unique_indexes()
-    logger.info("MongoDB initialized db=%s", settings.mongodb_db)
-    return client
+async def init_db(settings: Settings, attempts: int = 5) -> AsyncMongoClient:
+    last: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        client: AsyncMongoClient = AsyncMongoClient(settings.mongodb_uri)
+        try:
+            await init_beanie(
+                database=client[settings.mongodb_db],
+                document_models=[
+                    RawItemDocument,
+                    DiscoveryDocument,
+                    IngestRunDocument,
+                    LlmDailyUsageDocument,
+                    EmbeddingDocument,
+                ],
+            )
+            await ensure_unique_indexes()
+            logger.info("MongoDB initialized db=%s", settings.mongodb_db)
+            return client
+        except Exception as exc:  # noqa: BLE001 - retry transient startup failures
+            last = exc
+            logger.warning("MongoDB init attempt %d/%d failed: %s", attempt, attempts, exc)
+            await client.close()
+            if attempt < attempts:
+                await asyncio.sleep(min(2 ** (attempt - 1), 8))
+    assert last is not None
+    raise last
 
 
 async def ping_db(client: AsyncMongoClient | None) -> bool:

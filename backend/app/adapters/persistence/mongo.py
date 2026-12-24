@@ -280,6 +280,7 @@ class MongoEmbeddingStore:
 class MongoIngestRunRepository:
     async def save(self, run: IngestRunRecord) -> None:
         await IngestRunDocument(
+            run_id=run.id,
             trigger=run.trigger,
             started_at=run.started_at,
             finished_at=run.finished_at,
