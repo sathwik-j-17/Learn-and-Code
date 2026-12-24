@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from app.adapters.llm import (
-    FallbackLlmClient,
+    LlmRouter,
     MockLlmClient,
     OpenAICompatibleLlmClient,
     UsageTracker,
@@ -124,12 +124,12 @@ async def test_explain_parses_the_v4_layered_card():
 
 
 @pytest.mark.asyncio
-async def test_explain_rejects_json_without_a_tldr():
+async def test_explain_falls_back_to_the_first_key_point_when_tldr_is_missing():
     def handler(request: httpx.Request) -> httpx.Response:
         return _completion(json.dumps({"key_points": ["a"]}))
 
-    with pytest.raises(ValueError):
-        await _client(handler).explain(ITEM)
+    result = await _client(handler).explain(ITEM)
+    assert result.summary_30s == "a"
 
 
 @pytest.mark.asyncio
@@ -156,7 +156,7 @@ async def test_fallback_uses_second_provider_and_logs_failure():
         return _completion(json.dumps(GOOD_JSON))
 
     usage = UsageTracker()
-    chain = FallbackLlmClient(
+    chain = LlmRouter(
         [
             _client(failing, usage=usage, sleep=_no_sleep),
             _client(ok, name="groq", model="openai/gpt-oss-20b", usage=usage),
@@ -175,7 +175,7 @@ async def test_fallback_raises_when_all_fail():
         return httpx.Response(500)
 
     with pytest.raises(RuntimeError):
-        await FallbackLlmClient([_client(failing), _client(failing)]).explain(ITEM)
+        await LlmRouter([_client(failing), _client(failing)]).explain(ITEM)
 
 
 @pytest.mark.asyncio
@@ -191,10 +191,27 @@ def test_parse_json_object_variants():
     assert parse_json_object(wrapped)["title"]
     with pytest.raises(ValueError):
         parse_json_object('{"title": "no summary"}')
+    fallback = parse_json_object('{"title": "x", "key_points": ["First point"]}')
+    assert fallback["tldr"] == "First point"
+    two = json.dumps(GOOD_JSON) + "\n" + json.dumps({"title": "other", "tldr": "nope"})
+    assert parse_json_object(two)["title"] == GOOD_JSON["title"]
 
 
 def test_estimate_cost():
     assert estimate_cost(2000, 500, 0.05, 0.10) == pytest.approx(0.00015)
+
+
+def test_registry_and_embeddings_factory_respect_keys():
+    from app.adapters.embeddings.factory import build_embedder
+    from app.adapters.llm.registry import specs_from_settings
+
+    assert specs_from_settings(Settings(use_mock_llm=False, llm_provider="groq")) == []
+    specs = specs_from_settings(
+        Settings(use_mock_llm=False, llm_provider="groq", groq_api_key="gsk")
+    )
+    assert specs[0].name == "groq" and specs[0].summary.json_object is True
+    assert build_embedder(Settings(gemini_api_key="")) is None
+    assert build_embedder(Settings(gemini_api_key="k")) is not None
 
 
 def test_factory_defaults_to_mock_without_keys():
@@ -208,14 +225,14 @@ def test_factory_builds_hf_primary_with_groq_fallback():
         use_mock_llm=False, llm_provider="hf_router", hf_token="hf_x", groq_api_key="gsk_x"
     )
     client = build_llm_client(settings)
-    assert isinstance(client, FallbackLlmClient)
+    assert isinstance(client, LlmRouter)
     assert client.chain == ["hf_router:google/gemma-3-4b-it", "groq:openai/gpt-oss-20b"]
     only_hf = Settings(
         use_mock_llm=False, llm_provider="hf_router", hf_token="hf_x", llm_fallback_provider="none"
     )
     single = build_llm_client(only_hf)
     # Always wrapped in the router (even one provider) so the daily token cap applies.
-    assert isinstance(single, FallbackLlmClient)
+    assert isinstance(single, LlmRouter)
     assert single.chain == ["hf_router:google/gemma-3-4b-it"]
     assert single.name == "hf_router"
 
@@ -229,7 +246,7 @@ def test_factory_groq_primary_with_hf_fallback_as_in_render_blueprint():
         hf_token="hf_x",
     )
     client = build_llm_client(settings)
-    assert isinstance(client, FallbackLlmClient)
+    assert isinstance(client, LlmRouter)
     assert client.chain == ["groq:openai/gpt-oss-20b", "hf_router:google/gemma-3-4b-it"]
     # Groq key only: HF is skipped (no token), so Groq runs alone.
     groq_only = Settings(use_mock_llm=False, llm_provider="groq", groq_api_key="gsk_x")

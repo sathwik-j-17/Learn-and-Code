@@ -92,7 +92,7 @@ Vite + React + TypeScript. Talks only to the public REST API (`/api/v1/*`). Card
 - [Code map](./engineering/code-map.md)
 - [Dependencies](./dependencies.md)
 - [Contributing](./contributing.md)
-- [Product overview](../ai_knowledge_radar_project_overview.md)
+- [Product overview](./overview.md)
 - [Research findings](../research/v1_research_findings.md)
 - [NFRs](./nfrs.md)
 - [ADR 0001 — stack choices](./adr/0001-stack-choices.md)

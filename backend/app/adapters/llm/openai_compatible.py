@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 
 from app.adapters.llm.prompts import PROMPT_VERSION, build_summary_prompt, item_text
+from app.adapters.llm.specs import TaskParams
 from app.adapters.llm.usage import UsageTracker, estimate_cost
 from app.domain.card import known_facts
 from app.domain.entities import (
@@ -55,6 +56,8 @@ class OpenAICompatibleLlmClient:
         transport: httpx.AsyncBaseTransport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         send_reasoning_effort: bool = True,
+        summary_params: TaskParams | None = None,
+        chat_params: TaskParams | None = None,
     ) -> None:
         self.name = name
         self.model = model
@@ -71,6 +74,23 @@ class OpenAICompatibleLlmClient:
         self._usage = usage or UsageTracker()
         self._transport = transport
         self._send_reasoning_effort = send_reasoning_effort
+        self._summary_params = summary_params or TaskParams(
+            temperature=0.2, max_tokens=summary_max_tokens, json_object=True
+        )
+        self._chat_params = chat_params or TaskParams(
+            temperature=0.4, max_tokens=chat_max_tokens, json_object=False
+        )
+        self._client: httpx.AsyncClient | None = None
+
+    def _http(self) -> httpx.AsyncClient:
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient(timeout=self._timeout, transport=self._transport)
+        return self._client
+
+    async def aclose(self) -> None:
+        if self._client is not None and not self._client.is_closed:
+            await self._client.aclose()
+            self._client = None
 
     @classmethod
     def from_settings(cls, settings, usage: UsageTracker | None = None):  # noqa: ANN001, ANN206
@@ -102,9 +122,13 @@ class OpenAICompatibleLlmClient:
         )
         payload: dict[str, Any] = {
             "model": self.model,
-            "temperature": 0.2,
-            "max_tokens": self._summary_max_tokens,
-            "response_format": {"type": "json_object"},
+            "temperature": self._summary_params.temperature,
+            "max_tokens": self._summary_params.max_tokens,
+            **(
+                {"response_format": {"type": "json_object"}}
+                if self._summary_params.json_object
+                else {}
+            ),
             "messages": [
                 {"role": "system", "content": prompt.system},
                 {"role": "user", "content": prompt.user},
@@ -119,8 +143,8 @@ class OpenAICompatibleLlmClient:
     async def chat(self, system_prompt: str, messages: Sequence[ChatMessage]) -> ChatReply:
         payload: dict[str, Any] = {
             "model": self.model,
-            "temperature": 0.4,  # a little warmer than summaries: answers should read naturally
-            "max_tokens": self._chat_max_tokens,
+            "temperature": self._chat_params.temperature,
+            "max_tokens": self._chat_params.max_tokens,
             "messages": [{"role": "system", "content": system_prompt}]
             + [{"role": m.role, "content": m.content} for m in messages],
         }
@@ -142,14 +166,11 @@ class OpenAICompatibleLlmClient:
         attempt = 0
         while True:
             try:
-                async with httpx.AsyncClient(
-                    timeout=self._timeout, transport=self._transport
-                ) as client:
-                    response = await client.post(
-                        f"{self._base_url}/chat/completions", headers=headers, json=payload
-                    )
-                    response.raise_for_status()
-                    data = response.json()
+                response = await self._http().post(
+                    f"{self._base_url}/chat/completions", headers=headers, json=payload
+                )
+                response.raise_for_status()
+                data = response.json()
                 content = data["choices"][0]["message"].get("content") or ""
                 if not content.strip():
                     raise ValueError("LLM returned an empty message")
@@ -241,14 +262,28 @@ def parse_json_object(content: str) -> dict[str, Any]:
     try:
         parsed = json.loads(text)
     except json.JSONDecodeError:
-        start, end = text.find("{"), text.rfind("}")
-        if start == -1 or end <= start:
-            raise
-        parsed = json.loads(text[start : end + 1])
+        parsed = _first_json_object(text)
     if not isinstance(parsed, dict):
         raise ValueError("LLM did not return a JSON object")
     if not _tldr(parsed):
-        raise ValueError("LLM JSON is missing tldr")
+        points = parsed.get("key_points")
+        fallback = ""
+        if isinstance(points, list) and points:
+            fallback = str(points[0]).strip()
+        if not fallback:
+            raise ValueError("LLM JSON is missing tldr")
+        parsed["tldr"] = fallback
+    return parsed
+
+
+def _first_json_object(text: str) -> dict[str, Any]:
+    """Decode the first complete JSON object; do not glue later blobs onto it."""
+    start = text.find("{")
+    if start == -1:
+        raise json.JSONDecodeError("Expecting value", text, 0)
+    parsed, _end = json.JSONDecoder().raw_decode(text[start:])
+    if not isinstance(parsed, dict):
+        raise ValueError("LLM did not return a JSON object")
     return parsed
 
 

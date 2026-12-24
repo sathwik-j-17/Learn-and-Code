@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { libraryStarters, postStarters } from '../chat/starters'
-import type { FeedItem } from '../types/discovery'
+import { libraryStarters, postStarters } from '../../chat/starters'
+import type { FeedItem } from '../../types/discovery'
 import { ChatPane } from './ChatPane'
 
 export type AskScope = 'post' | 'all'

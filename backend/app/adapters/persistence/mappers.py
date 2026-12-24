@@ -18,8 +18,8 @@ def raw_doc_to_entity(doc: RawItemDocument) -> RawItemRecord:
         extracted_content=doc.extracted_content,
         content_hash=doc.content_hash,
         processing_status=doc.processing_status,
-        collected_at=doc.collected_at,
-        published_at=doc.published_at,
+        collected_at=_aware(doc.collected_at),
+        published_at=_aware(doc.published_at) if doc.published_at else None,
         external_id=doc.external_id,
         canonical_url=doc.canonical_url,
         metrics=dict(doc.metrics),
@@ -51,8 +51,8 @@ def discovery_doc_to_entity(doc: DiscoveryDocument) -> RankedDiscovery:
         source_links=list(doc.source_links),
         model=doc.model,
         prompt_version=doc.prompt_version,
-        generated_at=doc.generated_at,
-        published_at=doc.published_at,
+        generated_at=_aware(doc.generated_at),
+        published_at=_aware(doc.published_at) if doc.published_at else None,
         content_hash=doc.content_hash,
         provider=doc.provider,
         input_tokens=doc.input_tokens,
@@ -113,7 +113,7 @@ def _aware(value: datetime) -> datetime:
 
 def run_doc_to_entity(doc: IngestRunDocument) -> IngestRunRecord:
     return IngestRunRecord(
-        id=str(doc.id),
+        id=doc.run_id or str(doc.id),
         trigger=doc.trigger,
         started_at=_aware(doc.started_at),
         finished_at=_aware(doc.finished_at),

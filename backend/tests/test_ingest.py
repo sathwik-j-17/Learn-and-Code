@@ -90,3 +90,19 @@ async def test_ingest_skips_items_without_title_or_url(container: AppContainer):
     result = await RunIngest(collectors=collectors, raw_items=container.raw_items).execute()
     assert result.total_created == 0
     assert result.sources[0].skipped == 2
+
+
+@pytest.mark.asyncio
+async def test_ingest_skips_non_http_urls(container: AppContainer):
+    collectors = [
+        _ListCollector(
+            "x",
+            [
+                _item("javascript:alert(1)"),
+                _item("https://example.com/ok"),
+            ],
+        )
+    ]
+    result = await RunIngest(collectors=collectors, raw_items=container.raw_items).execute()
+    assert result.total_created == 1
+    assert result.sources[0].skipped == 1

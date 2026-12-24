@@ -5,9 +5,9 @@ Helps engineers find the right place to change code without breaking layer bound
 ## Repository layout
 
 ```text
-Ai_newsletter/
+Learn-and-Code/
   README.md
-  ai_knowledge_radar_project_overview.md
+  docs/overview.md
   research/
   docs/                    ← you are here (product + engineering docs)
   backend/

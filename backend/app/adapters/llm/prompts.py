@@ -1,6 +1,7 @@
 """Summary prompt access. The wording lives in app/prompts/summary/vN.md (see app/prompts)."""
 
 from app.domain.card import FACT_LABELS, TYPE_LABELS
+from app.domain.entities import CollectedItem, RawItemRecord
 from app.domain.enums import ItemKind
 from app.prompts import RenderedPrompt, get_prompt
 
@@ -52,7 +53,7 @@ def build_deep_dive_prompt(
     )
 
 
-def item_text(item) -> str:  # noqa: ANN001 - CollectedItem | RawItemRecord
+def item_text(item: CollectedItem | RawItemRecord) -> str:
     """Best grounded text for an item: fetched body if longer, else the extract."""
     best = getattr(item, "best_text", None)
     return best if isinstance(best, str) and best else item.extracted_content

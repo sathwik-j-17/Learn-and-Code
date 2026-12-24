@@ -313,3 +313,21 @@ async def test_article_fetcher_refuses_private_hosts():
     assert await fetcher.fetch_text("http://localhost/x") == ""
     assert await fetcher.fetch_text("file:///etc/passwd") == ""
     assert http.calls == []
+
+
+@pytest.mark.asyncio
+async def test_article_fetcher_refuses_redirect_to_private_host(monkeypatch):
+    async def fake_public(url: str) -> bool:
+        return url.startswith("https://public.example")
+
+    monkeypatch.setattr("app.adapters.fetch.article.is_public_http_url", fake_public)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "public.example":
+            return httpx.Response(302, headers={"Location": "http://127.0.0.1/secret"})
+        return httpx.Response(200, text="<p>should never be fetched from loopback</p>")
+
+    fetcher = HttpArticleFetcher(
+        HttpxFetcher(transport=httpx.MockTransport(handler), max_bytes=3_000_000)
+    )
+    assert await fetcher.fetch_text("https://public.example/article") == ""

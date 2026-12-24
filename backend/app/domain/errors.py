@@ -46,3 +46,7 @@ class QuotaExceededError(RuntimeError):
         self.name = name
         self.used = used
         self.cap = cap
+
+
+class DuplicateItemError(RuntimeError):
+    """Insert lost a unique-index race (same content hash or canonical URL)."""

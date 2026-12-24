@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.adapters.collectors.github import GitHubTrendingStubCollector  # noqa: E402
+from app.adapters.collectors.stubs.github import GitHubTrendingStubCollector  # noqa: E402
 from app.adapters.llm import UsageTracker, groq_client, hf_router_client  # noqa: E402
 from app.application.chat import (  # noqa: E402
     build_chat_system_prompt,

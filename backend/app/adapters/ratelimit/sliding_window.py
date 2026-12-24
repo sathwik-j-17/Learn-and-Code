@@ -60,3 +60,9 @@ class SlidingWindowRateLimiter:
         stale = [k for k, v in self._hits.items() if not v or now - v[-1] >= longest]
         for k in stale:
             del self._hits[k]
+        if len(self._hits) <= self._max_keys:
+            return
+        overflow = len(self._hits) - self._max_keys
+        oldest = sorted(self._hits.items(), key=lambda kv: kv[1][-1] if kv[1] else 0.0)
+        for key, _ in oldest[:overflow]:
+            del self._hits[key]

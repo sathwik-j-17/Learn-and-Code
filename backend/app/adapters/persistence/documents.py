@@ -29,6 +29,8 @@ class RawItemDocument(Document):
     class Settings:
         name = "raw_items"
         indexes = [
+            # Unique indexes are created in init_db after a duplicate scan so an
+            # existing database with duplicates still starts (see core/database.py).
             "content_hash",
             "url",
             "canonical_url",
@@ -111,6 +113,7 @@ class EmbeddingDocument(Document):
 class IngestRunDocument(Document):
     """One pipeline run. Expires after 60 days so the history never grows without bound."""
 
+    run_id: str = ""
     trigger: str
     started_at: datetime
     finished_at: datetime

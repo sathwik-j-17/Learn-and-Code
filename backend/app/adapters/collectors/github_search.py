@@ -38,6 +38,7 @@ class GitHubSearchCollector:
         self._lookback_days = lookback_days
         self._min_stars = min_stars
         self._limit = limit
+        self.partial_errors: list[str] = []
 
     async def collect(self) -> Sequence[CollectedItem]:
         since = (datetime.now(timezone.utc) - timedelta(days=self._lookback_days)).date()
@@ -63,6 +64,7 @@ class GitHubSearchCollector:
                 repos.setdefault(str(repo.get("full_name")), repo)
         if errors and len(errors) == len(self._topics):
             raise RuntimeError("All GitHub searches failed: " + "; ".join(errors))
+        self.partial_errors = errors
         return self.parse({"items": list(repos.values())})
 
     def parse(self, payload: dict[str, Any]) -> list[CollectedItem]:

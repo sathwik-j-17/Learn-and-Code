@@ -1,10 +1,10 @@
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SearchState } from '../hooks/useSearch'
+import type { SearchState } from '../../hooks/useSearch'
 
 const fetchWebQuota = vi.fn()
 
-vi.mock('../api/client', () => ({
+vi.mock('../../api/client', () => ({
   fetchWebQuota: () => fetchWebQuota(),
 }))
 

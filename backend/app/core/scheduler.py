@@ -10,7 +10,8 @@ from datetime import datetime, timezone
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from app.core.container import AppContainer, IngestAlreadyRunningError
+from app.core.container import AppContainer
+from app.core.ingest_runner import IngestAlreadyRunningError
 
 logger = logging.getLogger(__name__)
 

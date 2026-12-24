@@ -1,5 +1,6 @@
-import type { FeedItem } from '../types/discovery'
-import { Highlight } from './Highlight'
+import type { FeedItem } from '../../types/discovery'
+import { safeHref } from '../../safeUrl'
+import { Highlight } from '../search/Highlight'
 import { formatMetrics, kindLabel, relativeTime } from './format'
 
 interface Props {
@@ -92,15 +93,17 @@ export function DiscoveryCard({ item, selected, onSelect, onAsk, highlight }: Pr
             Ask AI
           </button>
         ) : null}
-        <a
-          className="linkish"
-          href={item.url}
-          target="_blank"
-          rel="noreferrer"
-          onClick={(event) => event.stopPropagation()}
-        >
-          View source
-        </a>
+        {safeHref(item.url) ? (
+          <a
+            className="linkish"
+            href={safeHref(item.url)}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(event) => event.stopPropagation()}
+          >
+            View source
+          </a>
+        ) : null}
       </footer>
     </article>
   )

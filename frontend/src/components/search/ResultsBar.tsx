@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { fetchWebQuota } from '../api/client'
-import type { SearchState } from '../hooks/useSearch'
-import type { WebQuota } from '../types/discovery'
+import { fetchWebQuota } from '../../api/client'
+import type { SearchState } from '../../hooks/useSearch'
+import type { WebQuota } from '../../types/discovery'
 
 const SINCE_OPTIONS: Array<{ label: string; days: number | null }> = [
   { label: 'Any time', days: null },

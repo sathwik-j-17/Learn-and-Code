@@ -2,9 +2,7 @@
 
 import logging
 
-from app.adapters.collectors.anthropic import AnthropicStubCollector
 from app.adapters.collectors.arxiv import ArxivCollector
-from app.adapters.collectors.github import GitHubTrendingStubCollector
 from app.adapters.collectors.github_search import GitHubSearchCollector
 from app.adapters.collectors.hacker_news import HackerNewsCollector, HackerNewsStubCollector
 from app.adapters.collectors.http import HttpFetcher, HttpxFetcher
@@ -14,8 +12,12 @@ from app.adapters.collectors.hugging_face import (
     build_hf_blog_collector,
 )
 from app.adapters.collectors.lab_feeds import LAB_FEEDS, build_lab_feed_collector
-from app.adapters.collectors.openai_blog import OpenAIBlogStubCollector
 from app.adapters.collectors.rss import RssCollector
+from app.adapters.collectors.stubs.anthropic import AnthropicStubCollector
+from app.adapters.collectors.stubs.github import GitHubTrendingStubCollector
+from app.adapters.collectors.stubs.openai_blog import OpenAIBlogStubCollector
+from app.core.settings import Settings
+from app.domain.ports import Collector
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +74,9 @@ def _csv(value: str) -> list[str]:
     return [v.strip() for v in value.split(",") if v.strip()]
 
 
-def build_live_collectors(settings, http: HttpFetcher | None = None) -> list:  # noqa: ANN001
+def build_live_collectors(
+    settings: Settings, http: HttpFetcher | None = None
+) -> list[Collector]:
     http = http or HttpxFetcher(
         timeout_seconds=settings.http_timeout_seconds,
         host_tokens={
@@ -116,7 +120,9 @@ def build_live_collectors(settings, http: HttpFetcher | None = None) -> list:  #
     return [factories[name]() for name in LIVE_SOURCES if name in enabled]
 
 
-def build_collectors(settings, http: HttpFetcher | None = None) -> list:  # noqa: ANN001
+def build_collectors(
+    settings: Settings, http: HttpFetcher | None = None
+) -> list[Collector]:
     """``COLLECTOR_MODE=live`` (default) uses real sources; ``stub`` uses offline fixtures."""
     if settings.collector_mode == "stub":
         return build_stub_collectors()

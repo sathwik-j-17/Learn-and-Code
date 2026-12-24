@@ -105,7 +105,7 @@ Engineers: start at **[docs/README.md](./docs/README.md)** (reading order).
 | [Contributing](./docs/contributing.md) | How to ship changes safely |
 | [Dependencies](./docs/dependencies.md) | Current + planned vendors/libs |
 | [Code map](./docs/engineering/code-map.md) | Where to extend the codebase |
-| [Product overview](./ai_knowledge_radar_project_overview.md) | Original vision & principles |
+| [Product overview](./docs/overview.md) | Original vision & principles |
 | [Research findings](./research/v1_research_findings.md) | Competitor and pipeline research |
 | [Architecture](./docs/architecture.md) | Layers, entities, data flow |
 | [NFRs](./docs/nfrs.md) | Reliability, security, cost, testability |

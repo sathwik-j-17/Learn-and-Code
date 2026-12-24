@@ -1,7 +1,10 @@
+from pathlib import Path
+
 import pytest
 
 from app.adapters.collectors import LIVE_SOURCES
 from app.adapters.collectors.lab_feeds import LAB_FEEDS, build_lab_feed_collector
+from app.adapters.collectors.rss import parse_feed
 from app.domain.enums import ItemKind, SourceType, kind_for
 
 ATOM = """<?xml version="1.0"?>
@@ -59,3 +62,12 @@ async def test_an_ml_only_feed_is_not_gated():
     http = _Http(ATOM)
     items = await build_lab_feed_collector("aws_ml_blog", http).collect()
     assert len(items) == 2 and http.urls == [LAB_FEEDS["aws_ml_blog"][2]]
+
+
+def test_namespaced_rss_reads_content_encoded():
+    xml = (Path(__file__).parent / "fixtures" / "namespaced_rss.xml").read_text(encoding="utf-8")
+    entries = parse_feed(xml)
+    assert len(entries) == 1
+    assert entries[0].title == "Namespaced LLM post"
+    assert entries[0].link == "https://example.com/namespaced"
+    assert "large language model agents" in entries[0].summary

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ApiError, searchLocal, searchWeb } from '../api/client'
 import type { FeedFilter, FeedItem, SearchResponse } from '../types/discovery'
 
@@ -26,6 +26,8 @@ export function useSearch(onResults: (items: FeedItem[]) => void, onClear: () =>
   const [error, setError] = useState<string | null>(null)
   const [kind, setKindState] = useState<FeedFilter>('all')
   const [sinceDays, setSinceDaysState] = useState<number | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+  const genRef = useRef(0)
 
   async function run(
     mode: 'local' | 'web',
@@ -37,25 +39,31 @@ export function useSearch(onResults: (items: FeedItem[]) => void, onClear: () =>
     if (q.length < 2 || busy) return
     const useKind = override.kind ?? kind
     const useSince = override.sinceDays !== undefined ? override.sinceDays : sinceDays
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+    const gen = ++genRef.current
     setBusy(mode)
     setError(null)
     try {
       const res: SearchResponse =
         mode === 'web'
-          ? await searchWeb(q)
-          : await searchLocal(q, { kind: useKind, sinceDays: useSince })
+          ? await searchWeb(q, controller.signal)
+          : await searchLocal(q, { kind: useKind, sinceDays: useSince }, controller.signal)
+      if (gen !== genRef.current) return
       setActive(q)
       onResults(res.items)
       setNote(describe(res))
       setInfo(toInfo(res))
     } catch (err) {
+      if (controller.signal.aborted || gen !== genRef.current) return
       if (err instanceof ApiError && err.status === 429) {
         setError(err.message || 'Too many searches. Try again in a minute.')
       } else {
         setError(err instanceof Error ? err.message : 'Search failed')
       }
     } finally {
-      setBusy(null)
+      if (gen === genRef.current) setBusy(null)
     }
   }
 
@@ -71,6 +79,8 @@ export function useSearch(onResults: (items: FeedItem[]) => void, onClear: () =>
   }
 
   function clear() {
+    abortRef.current?.abort()
+    genRef.current += 1
     setQuery('')
     setActive(null)
     setNote(null)

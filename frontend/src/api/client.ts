@@ -31,9 +31,36 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+const DEFAULT_TIMEOUT_MS = 30_000
+
+function formatDetail(detail: unknown, fallback: string): string {
+  if (typeof detail === 'string' && detail.trim()) return detail
+  if (Array.isArray(detail)) {
+    const parts = detail
+      .map((entry) => {
+        if (typeof entry === 'string') return entry
+        if (entry && typeof entry === 'object' && 'msg' in entry) {
+          return String((entry as { msg: unknown }).msg)
+        }
+        return ''
+      })
+      .filter(Boolean)
+    if (parts.length) return parts.join('; ')
+  }
+  return fallback
+}
+
+function withTimeout(signal: AbortSignal | undefined, timeoutMs: number): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs)
+  if (!signal) return timeout
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([signal, timeout])
+  return signal
+}
+
+async function request<T>(path: string, init?: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
+    signal: withTimeout(init?.signal ?? undefined, timeoutMs),
     headers: {
       Accept: 'application/json',
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
@@ -45,7 +72,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     let detail = text
     try {
       const parsed = JSON.parse(text) as { detail?: unknown }
-      if (typeof parsed.detail === 'string') detail = parsed.detail
+      detail = formatDetail(parsed.detail, text)
     } catch {
       // not JSON; keep raw text
     }
@@ -68,8 +95,12 @@ const FEED_QUERY: Record<FeedFilter, string> = {
 }
 
 /** The ranked feed for one of the type chips ("all" = the main feed). */
-export function fetchFeed(filter: FeedFilter = 'all', limit = 20): Promise<FeedResponse> {
-  return request<FeedResponse>(`/api/v1/feed?limit=${limit}&${FEED_QUERY[filter]}`)
+export function fetchFeed(
+  filter: FeedFilter = 'all',
+  limit = 20,
+  signal?: AbortSignal,
+): Promise<FeedResponse> {
+  return request<FeedResponse>(`/api/v1/feed?limit=${limit}&${FEED_QUERY[filter]}`, { signal })
 }
 
 export interface SearchOptions {
@@ -89,19 +120,25 @@ const SEARCH_KINDS: Record<FeedFilter, string | null> = {
 }
 
 /** Search saved items (no external calls). */
-export function searchLocal(q: string, options: SearchOptions = {}): Promise<SearchResponse> {
+export function searchLocal(
+  q: string,
+  options: SearchOptions = {},
+  signal?: AbortSignal,
+): Promise<SearchResponse> {
   const params = new URLSearchParams({ q, limit: String(options.limit ?? 20) })
   const kind = SEARCH_KINDS[options.kind ?? 'all']
   if (kind) params.set('kind', kind)
   if (options.sinceDays) params.set('since_days', String(options.sinceDays))
-  return request<SearchResponse>('/api/v1/search?' + params.toString())
+  return request<SearchResponse>('/api/v1/search?' + params.toString(), { signal })
 }
 
 /** "Search the web": fetch fresh results from HF, arXiv, HN, GitHub and Tavily if on (explicit only). */
-export function searchWeb(q: string): Promise<SearchResponse> {
-  return request<SearchResponse>('/api/v1/search/web?q=' + encodeURIComponent(q), {
-    method: 'POST',
-  })
+export function searchWeb(q: string, signal?: AbortSignal): Promise<SearchResponse> {
+  return request<SearchResponse>(
+    '/api/v1/search/web?q=' + encodeURIComponent(q),
+    { method: 'POST', signal },
+    45_000,
+  )
 }
 
 /** Used and cap of each metered free-tier web source (empty when none is configured). */
@@ -119,10 +156,12 @@ export function fetchItem(id: string): Promise<ItemDetail> {
 }
 
 /** Generates the summary on first open; later calls return the cached one. */
-export function summarizeItem(id: string): Promise<SummarizeResponse> {
-  return request<SummarizeResponse>(`/api/v1/items/${encodeURIComponent(id)}/summarize`, {
-    method: 'POST',
-  })
+export function summarizeItem(id: string, signal?: AbortSignal): Promise<SummarizeResponse> {
+  return request<SummarizeResponse>(
+    `/api/v1/items/${encodeURIComponent(id)}/summarize`,
+    { method: 'POST', signal },
+    90_000,
+  )
 }
 
 /** Tier 2: the longer explanation, written only when asked (needs an existing summary). */

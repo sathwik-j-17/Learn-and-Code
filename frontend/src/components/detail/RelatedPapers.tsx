@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { fetchRelatedPapers } from '../api/client'
-import type { RelatedPaper } from '../types/discovery'
+import { fetchRelatedPapers } from '../../api/client'
+import { safeHref } from '../../safeUrl'
+import type { RelatedPaper } from '../../types/discovery'
 
 /**
  * "Related papers" for a paper card (Semantic Scholar). Shows nothing unless the server has a
@@ -30,9 +31,13 @@ export function RelatedPapers({ itemId }: { itemId: string }) {
       <ul className="related__list">
         {papers.map((p) => (
           <li key={p.url}>
-            <a href={p.url} target="_blank" rel="noreferrer">
-              {p.title}
-            </a>
+            {safeHref(p.url) ? (
+              <a href={safeHref(p.url)} target="_blank" rel="noreferrer">
+                {p.title}
+              </a>
+            ) : (
+              <span>{p.title}</span>
+            )}
             <span className="related__meta">
               {[p.year, p.citations != null ? `${p.citations} citations` : null]
                 .filter(Boolean)

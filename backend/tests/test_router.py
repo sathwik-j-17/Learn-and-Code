@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 
 import pytest
@@ -90,6 +91,23 @@ async def test_cap_resets_on_a_new_utc_day_and_zero_disables():
     )
     await budget.reserve(500)  # yesterday's usage does not count
     await DailyTokenBudget(cap=0, ledger=ledger).reserve(10**9)
+
+
+async def test_concurrent_reserves_cannot_overshoot_the_cap():
+    budget = DailyTokenBudget(cap=100, ledger=InMemoryTokenLedger())
+
+    async def one():
+        try:
+            await budget.reserve(60)
+            return True
+        except LlmBudgetExceededError:
+            return False
+
+    first, second = await asyncio.gather(one(), one())
+    assert sorted([first, second]) == [False, True]
+    assert (await budget.snapshot())["used"] == 60
+    await budget.settle(60, 10)
+    assert (await budget.snapshot())["used"] == 10
 
 
 def test_factory_adds_optional_fallbacks_only_when_keys_exist():

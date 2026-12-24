@@ -3,6 +3,9 @@ from collections.abc import Sequence
 
 from beanie import PydanticObjectId
 from beanie.odm.operators.update.general import Inc, Set
+from bson.errors import InvalidId
+from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
 
 from app.adapters.persistence.documents import (
     DiscoveryDocument,
@@ -25,6 +28,7 @@ from app.domain.entities import (
     utc_now,
 )
 from app.domain.enums import ProcessingStatus
+from app.domain.errors import DuplicateItemError
 from app.domain.hashing import canonicalize_url
 
 _RAW_FIELDS = (
@@ -67,7 +71,10 @@ class MongoRawItemRepository:
             values["canonical_url"] = canonicalize_url(item.url)
         if existing is None:
             doc = RawItemDocument(**values)
-            await doc.insert()
+            try:
+                await doc.insert()
+            except DuplicateKeyError as exc:
+                raise DuplicateItemError(str(exc)) from exc
         else:
             for name, value in values.items():
                 setattr(existing, name, value)
@@ -150,14 +157,10 @@ class MongoRawItemRepository:
         return [raw_doc_to_entity(d) for d in docs]
 
     async def _get_doc(self, item_id: str) -> RawItemDocument | None:
-        try:
-            object_id = PydanticObjectId(item_id)
-        except Exception:
+        object_id = _parse_object_id(item_id)
+        if object_id is None:
             return None
-        try:
-            return await RawItemDocument.get(object_id)
-        except Exception:
-            return None
+        return await RawItemDocument.get(object_id)
 
 
 class MongoDiscoveryRepository:
@@ -168,7 +171,18 @@ class MongoDiscoveryRepository:
         )
         if existing is None:
             doc = DiscoveryDocument(**values)
-            await doc.insert()
+            try:
+                await doc.insert()
+            except DuplicateKeyError:
+                raced = await DiscoveryDocument.find_one(
+                    DiscoveryDocument.raw_item_id == draft.raw_item_id
+                )
+                if raced is None:
+                    raise
+                for name, value in values.items():
+                    setattr(raced, name, value)
+                await raced.save()
+                doc = raced
         else:
             for name, value in values.items():
                 setattr(existing, name, value)
@@ -203,14 +217,18 @@ class MongoDiscoveryRepository:
             await doc.save()
 
     async def _get_doc(self, discovery_id: str) -> DiscoveryDocument | None:
-        try:
-            object_id = PydanticObjectId(discovery_id)
-        except Exception:
+        object_id = _parse_object_id(discovery_id)
+        if object_id is None:
             return None
-        try:
-            return await DiscoveryDocument.get(object_id)
-        except Exception:
-            return None
+        return await DiscoveryDocument.get(object_id)
+
+
+def _parse_object_id(value: str) -> PydanticObjectId | None:
+    """Invalid ids are missing items. Connection errors must propagate."""
+    try:
+        return PydanticObjectId(value)
+    except (InvalidId, ValueError, TypeError):
+        return None
 
 
 class MongoEmbeddingStore:
@@ -262,6 +280,7 @@ class MongoEmbeddingStore:
 class MongoIngestRunRepository:
     async def save(self, run: IngestRunRecord) -> None:
         await IngestRunDocument(
+            run_id=run.id,
             trigger=run.trigger,
             started_at=run.started_at,
             finished_at=run.finished_at,
@@ -292,5 +311,25 @@ class MongoTokenLedger:
     async def add(self, day: str, tokens: int) -> None:
         await LlmDailyUsageDocument.find_one(LlmDailyUsageDocument.day == day).upsert(
             Inc({LlmDailyUsageDocument.tokens: tokens}),
-            on_insert=LlmDailyUsageDocument(day=day, tokens=tokens, created_at=utc_now()),
+            on_insert=LlmDailyUsageDocument(day=day, tokens=max(0, tokens), created_at=utc_now()),
         )
+        if tokens < 0:
+            doc = await LlmDailyUsageDocument.find_one(LlmDailyUsageDocument.day == day)
+            if doc is not None and doc.tokens < 0:
+                doc.tokens = 0
+                await doc.save()
+
+    async def try_reserve(self, day: str, estimate: int, cap: int) -> bool:
+        estimate = max(0, estimate)
+        collection = LlmDailyUsageDocument.get_pymongo_collection()
+        await collection.update_one(
+            {"day": day},
+            {"$setOnInsert": {"day": day, "tokens": 0, "created_at": utc_now()}},
+            upsert=True,
+        )
+        updated = await collection.find_one_and_update(
+            {"day": day, "tokens": {"$lte": cap - estimate}},
+            {"$inc": {"tokens": estimate}},
+            return_document=ReturnDocument.AFTER,
+        )
+        return updated is not None

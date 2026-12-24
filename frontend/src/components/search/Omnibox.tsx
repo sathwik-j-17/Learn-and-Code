@@ -1,5 +1,5 @@
 import { useEffect, useRef, type FormEvent } from 'react'
-import type { SearchState } from '../hooks/useSearch'
+import type { SearchState } from '../../hooks/useSearch'
 
 interface Props {
   search: SearchState

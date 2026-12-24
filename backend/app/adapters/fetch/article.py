@@ -83,4 +83,12 @@ class HttpArticleFetcher:
             return ""
         if not url.startswith(("http://", "https://")):
             return ""
-        return extract_article_text(await self._http.get_text(url))
+        getter = getattr(self._http, "get_text_public", None)
+        try:
+            if self._check_public and callable(getter):
+                html = await getter(url, is_public_http_url)
+            else:
+                html = await self._http.get_text(url)
+        except ValueError:
+            return ""
+        return extract_article_text(html)

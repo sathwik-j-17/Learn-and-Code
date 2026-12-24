@@ -6,6 +6,7 @@ import pytest
 from httpx import AsyncClient
 
 from app.adapters.llm.prompt_guard import GroqPromptGuard
+from app.adapters.persistence.memory import InMemoryRawItemRepository
 from app.application.chat import StudyChat, retrieve_library
 from app.domain.entities import ChatMessage, ChatReply, RawItemRecord, utc_now
 from app.domain.enums import ProcessingStatus, SourceType
@@ -70,6 +71,35 @@ async def test_library_chat_cites_matching_items(client: AsyncClient):
     assert body["scope"] == "in"
     assert body["sources"] and body["sources"][0]["n"] == 1
     assert {s["item_id"] for s in body["sources"]} <= {i["id"] for i in items}
+
+
+async def test_study_chat_uses_semantic_hits_when_keywords_miss():
+    repo = InMemoryRawItemRepository()
+    item = _item("sem1", "Unrelated title", "A note about cooking.")
+    await repo.save(item)
+
+    class Semantic:
+        async def nearest(self, query, k=6):  # noqa: ANN001
+            return [("sem1", 0.9)]
+
+    llm = ScriptedLlm("<scope>in</scope>\nFrom the post: cooking. [1]")
+    chat = StudyChat(repo, llm, semantic=Semantic(), top_k=3)
+    outcome = await chat.execute([ChatMessage(role="user", content="vector databases")])
+    assert any(s.item_id == "sem1" for s in outcome.sources) or "sem1" in llm.prompts[0]
+
+
+async def test_study_chat_falls_back_to_keywords_when_semantic_fails():
+    repo = InMemoryRawItemRepository()
+    await repo.save(_item("k1", "RAG retrieval", "RAG retrieves documents."))
+
+    class Broken:
+        async def nearest(self, query, k=6):  # noqa: ANN001
+            raise RuntimeError("embed down")
+
+    llm = ScriptedLlm("<scope>in</scope>\nRAG retrieves documents. [1]")
+    chat = StudyChat(repo, llm, semantic=Broken(), top_k=3)
+    outcome = await chat.execute([ChatMessage(role="user", content="RAG retrieval")])
+    assert outcome.sources and outcome.sources[0].item_id == "k1"
 
 
 async def test_library_chat_without_matches_has_no_sources(client: AsyncClient):

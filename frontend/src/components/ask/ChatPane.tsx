@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ApiError, chatWithItem, studyChat } from '../api/client'
-import { loadChat, saveChat, type Turn } from '../chat/chatStore'
+import { ApiError, chatWithItem, studyChat } from '../../api/client'
+import { loadChat, saveChat, type Turn } from '../../chat/chatStore'
+import { safeHref } from '../../safeUrl'
 
 interface Props {
   /** The opened post. Without it the pane is the library-wide chat. */
@@ -212,9 +213,15 @@ function Sources({ sources }: { sources: NonNullable<Turn['sources']> }) {
     <ol className="chat__sources" aria-label="Sources">
       {sources.map((s) => (
         <li key={s.item_id}>
-          <a href={s.url} target="_blank" rel="noreferrer">
-            <span className="chat__source-n">[{s.n}]</span> {s.title}
-          </a>
+          {safeHref(s.url) ? (
+            <a href={safeHref(s.url)} target="_blank" rel="noreferrer">
+              <span className="chat__source-n">[{s.n}]</span> {s.title}
+            </a>
+          ) : (
+            <span>
+              <span className="chat__source-n">[{s.n}]</span> {s.title}
+            </span>
+          )}
           <span className="muted"> · {s.source_name}</span>
         </li>
       ))}

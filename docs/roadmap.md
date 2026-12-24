@@ -1,6 +1,6 @@
 # Product roadmap (engineering edition)
 
-This document is the **source of truth for planned versions**. Product vision remains in [ai_knowledge_radar_project_overview.md](../ai_knowledge_radar_project_overview.md). Detailed requirements live under [features/](./features/README.md).
+This document is the **source of truth for planned versions**. Product vision remains in [overview.md](./overview.md). Detailed requirements live under [features/](./features/README.md).
 
 ## North star (unchanged)
 

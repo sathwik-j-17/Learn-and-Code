@@ -41,6 +41,7 @@ class HackerNewsCollector:
         self._min_points = min_points
         self._lookback_hours = lookback_hours
         self._limit = limit
+        self.partial_errors: list[str] = []
 
     async def collect(self) -> Sequence[CollectedItem]:
         since = int(time.time()) - self._lookback_hours * 3600
@@ -66,6 +67,7 @@ class HackerNewsCollector:
                 hits.setdefault(str(hit.get("objectID")), hit)
         if errors and len(errors) == len(self._queries):
             raise RuntimeError("All Hacker News queries failed: " + "; ".join(errors))
+        self.partial_errors = errors
         return self.parse({"hits": list(hits.values())})
 
     def parse(self, payload: dict[str, Any]) -> list[CollectedItem]:

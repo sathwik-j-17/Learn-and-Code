@@ -33,6 +33,7 @@ class GroqPromptGuard:
         self._threshold = threshold
         self._timeout = timeout_seconds
         self._transport = transport
+        self.fail_open_count = 0
 
     async def is_attack(self, text: str) -> bool | None:
         payload = {"model": self.model, "messages": [{"role": "user", "content": text[:MAX_CHARS]}]}
@@ -44,7 +45,12 @@ class GroqPromptGuard:
                 response.raise_for_status()
                 content = str(response.json()["choices"][0]["message"].get("content") or "")
         except Exception as exc:  # noqa: BLE001
-            logger.warning("prompt_guard_failed error=%s", type(exc).__name__)
+            self.fail_open_count += 1
+            logger.warning(
+                "prompt_guard_failed error=%s fail_open_count=%d",
+                type(exc).__name__,
+                self.fail_open_count,
+            )
             return None
         label = content.strip().upper()
         if label in {"MALICIOUS", "JAILBREAK", "INJECTION", "UNSAFE"}:

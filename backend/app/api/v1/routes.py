@@ -1,8 +1,11 @@
 import hmac
+import os
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request
 
 from app.adapters.ratelimit import SlidingWindowRateLimiter
+from app.api.deps import get_container
+from app.api.v1.presenters import discovery_out, feed_item_out
 from app.api.v1.schemas import (
     ChatMessageIn,
     ChatRequest,
@@ -19,6 +22,7 @@ from app.api.v1.schemas import (
     PipelineRunResponse,
     QuotaOut,
     QuotaResponse,
+    ReadyResponse,
     RelatedPaperOut,
     RelatedPapersResponse,
     RunsResponse,
@@ -39,9 +43,11 @@ from app.application.dto import (
 )
 from app.application.list_feed import to_feed_item
 from app.application.search import SearchFilters
-from app.core.container import AppContainer, IngestAlreadyRunningError
+from app.core.container import AppContainer
+from app.core.database import ping_db
+from app.core.ingest_runner import IngestAlreadyRunningError
 from app.core.scheduler import next_run_time
-from app.domain.entities import ChatMessage, FeedItem, IngestRunRecord, RankedDiscovery, utc_now
+from app.domain.entities import ChatMessage, IngestRunRecord, utc_now
 from app.domain.enums import FeedSection, ItemKind
 from app.domain.errors import LlmBudgetExceededError
 
@@ -49,7 +55,7 @@ router = APIRouter()
 
 
 def _container(request: Request) -> AppContainer:
-    return request.app.state.container
+    return get_container(request)
 
 
 def _client_key(request: Request) -> str:
@@ -65,6 +71,10 @@ def _require_pipeline_token(request: Request, token: str | None) -> None:
     """Shared-secret check (header ``X-Pipeline-Token``) when PIPELINE_TOKEN is set."""
     expected = _container(request).settings.pipeline_token
     if not expected:
+        if os.environ.get("RENDER") or os.environ.get("RENDER_SERVICE_ID"):
+            raise HTTPException(
+                status_code=503, detail="PIPELINE_TOKEN is not configured on this server"
+            )
         return
     if not token or not hmac.compare_digest(token.encode(), expected.encode()):
         raise HTTPException(status_code=401, detail="Missing or invalid X-Pipeline-Token")
@@ -91,76 +101,27 @@ def _budget_exhausted(exc: LlmBudgetExceededError) -> HTTPException:
     )
 
 
-def _feed_item_out(item: FeedItem) -> FeedItemOut:
-    raw = item.raw
-    return FeedItemOut(
-        id=raw.id,
-        title=raw.title,
-        snippet=item.snippet,
-        url=raw.url,
-        source_name=raw.source_name,
-        source_type=raw.source_type.value,
-        section=item.section,
-        kind=item.kind,
-        published_at=raw.published_at,
-        collected_at=raw.collected_at,
-        metrics=raw.metrics,
-        tags=raw.tags,
-        extra=raw.extra,
-        rank_score=item.rank_score,
-        summary_status=raw.summary_status.value,
-        tldr=item.tldr,
-        read_minutes=item.read_minutes,
-        card_tags=item.card_tags,
-        origin=raw.origin,
-    )
-
-
-def _discovery_out(item: RankedDiscovery) -> DiscoveryOut:
-    return DiscoveryOut(
-        id=item.id,
-        raw_item_id=item.raw_item_id,
-        title=item.title,
-        summary_30s=item.summary_30s,
-        problem=item.problem,
-        how_it_works=item.how_it_works,
-        why_it_matters=item.why_it_matters,
-        who_should_care=item.who_should_care,
-        category=item.category,
-        deep_dive=item.deep_dive,
-        uncertainty_notes=item.uncertainty_notes,
-        relevance_score=item.relevance_score,
-        source_name=item.source_name,
-        source_type=item.source_type,
-        source_url=item.source_url,
-        source_links=item.source_links,
-        model=item.model,
-        prompt_version=item.prompt_version,
-        generated_at=item.generated_at,
-        published_at=item.published_at,
-        provider=item.provider,
-        input_tokens=item.input_tokens,
-        output_tokens=item.output_tokens,
-        cost_usd=item.cost_usd,
-        kind=item.kind,
-        key_points=item.key_points,
-        use_it_if=item.use_it_if,
-        facts=item.facts,
-        level=item.level,
-        tags=item.tags,
-    )
+async def _mongo_status(request: Request) -> str:
+    client = getattr(request.app.state, "mongo_client", None)
+    if client is None:
+        return "unknown"
+    return "ok" if await ping_db(client) else "error"
 
 
 @router.get("/health", response_model=HealthResponse)
 async def health(request: Request) -> HealthResponse:
+    """Liveness: the process is up. Always HTTP 200 so Render's health check stays
+    green during a brief Mongo blip. ``mongo`` reports connectivity; use ``/ready``
+    when a 503 on a dead database is required."""
     container = _container(request)
     settings = container.settings
     llm = container.llm
     last_ingest = await _last_ingest(container)
     name = getattr(llm, "name", settings.llm_provider)
     model = getattr(llm, "model", "")
+    mongo = await _mongo_status(request)
     return HealthResponse(
-        status="ok",
+        status="ok" if mongo != "error" else "degraded",
         use_mock_llm=name == "mock",
         llm_provider=name,
         llm_model=model,
@@ -171,7 +132,17 @@ async def health(request: Request) -> HealthResponse:
         next_ingest_at=next_run_time(getattr(request.app.state, "scheduler", None)),
         pipeline_protected=bool(settings.pipeline_token),
         last_ingest=last_ingest,
+        mongo=mongo,
     )
+
+
+@router.get("/ready", response_model=ReadyResponse)
+async def ready(request: Request) -> ReadyResponse:
+    """Readiness: 503 when MongoDB does not answer a ping."""
+    mongo = await _mongo_status(request)
+    if mongo == "error":
+        raise HTTPException(status_code=503, detail="MongoDB is unavailable")
+    return ReadyResponse(status="ok", mongo=mongo)
 
 
 async def _last_ingest(container: AppContainer) -> LastIngestOut | None:
@@ -221,7 +192,7 @@ async def get_feed(
         kinds=kinds,
     )
     return FeedResponse(
-        items=[_feed_item_out(i) for i in items],
+        items=[feed_item_out(i) for i in items],
         count=len(items),
         section=section.value if section else None,
     )
@@ -238,7 +209,7 @@ def _parse_kinds(value: str | None) -> set[str]:
 
 
 def _search_items(container: AppContainer, records: list) -> list[FeedItemOut]:
-    return [_feed_item_out(to_feed_item(r, container.ranker.score(r))) for r in records]
+    return [feed_item_out(to_feed_item(r, container.ranker.score(r))) for r in records]
 
 
 @router.get("/api/v1/search", response_model=SearchResponse)
@@ -268,7 +239,7 @@ async def search(
     result = await container.local_search().execute(q, limit, filters)
     items = []
     for hit in result.hits:
-        out = _feed_item_out(to_feed_item(hit.record, container.ranker.score(hit.record)))
+        out = feed_item_out(to_feed_item(hit.record, container.ranker.score(hit.record)))
         out.matched = hit.matched
         out.matched_in = hit.matched_in
         out.match_via = hit.via
@@ -335,8 +306,8 @@ async def get_item(item_id: str, request: Request) -> ItemDetailOut:
         raise HTTPException(status_code=404, detail="Item not found")
     item, summary = found
     return ItemDetailOut(
-        item=_feed_item_out(item),
-        summary=_discovery_out(summary) if summary else None,
+        item=feed_item_out(item),
+        summary=discovery_out(summary) if summary else None,
     )
 
 
@@ -367,10 +338,11 @@ async def related_papers(item_id: str, request: Request) -> RelatedPapersRespons
 async def summarize_item(item_id: str, request: Request) -> SummarizeResponse:
     """Generate the plain-language summary once, cache it, return it."""
     container = _container(request)
-    found = await container.get_item().execute(item_id)
-    if found is None:
+    raw = await container.raw_items.get(item_id)
+    if raw is None:
         raise HTTPException(status_code=404, detail="Item not found")
-    if found[1] is None:  # only cache misses can spend tokens, so only they count
+    cached = await container.discoveries.get_by_raw_item(raw.id)
+    if cached is None:  # only cache misses can spend tokens, so only they count
         _enforce_limit(container.summary_limiter, request, "summary")
     try:
         outcome = await container.summarize_item().execute(item_id)
@@ -391,7 +363,7 @@ async def summarize_item(item_id: str, request: Request) -> SummarizeResponse:
     return SummarizeResponse(
         item_id=outcome.raw.id,
         cached=outcome.cached,
-        summary=_discovery_out(outcome.discovery),
+        summary=discovery_out(outcome.discovery),
     )
 
 
@@ -487,7 +459,7 @@ async def get_discovery(discovery_id: str, request: Request) -> DiscoveryOut:
     item = await _container(request).get_discovery().execute(discovery_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Discovery not found")
-    return _discovery_out(item)
+    return discovery_out(item)
 
 
 @router.post("/api/v1/pipeline/run", response_model=PipelineRunResponse)
