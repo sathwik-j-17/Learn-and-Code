@@ -23,6 +23,17 @@ describe('chat store', () => {
     window.sessionStorage.setItem('radar.chat.library', '{nope')
     expect(loadChat('library')).toEqual({ messages: [], followUps: [] })
   })
+
+  it('drops stored messages that are missing a role or content', () => {
+    window.sessionStorage.setItem(
+      'radar.chat.library',
+      JSON.stringify({ messages: [{ role: 'user' }, { role: 'assistant', content: 'ok' }], followUps: [1, 'next?'] }),
+    )
+    expect(loadChat('library')).toEqual({
+      messages: [{ role: 'assistant', content: 'ok' }],
+      followUps: ['next?'],
+    })
+  })
 })
 
 function resetChatStoreMemoryOnly() {

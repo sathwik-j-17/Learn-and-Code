@@ -8,7 +8,7 @@ const deepDiveItem = vi.fn()
 const fetchRelatedPapers = vi.fn()
 
 vi.mock('../api/client', () => ({
-  summarizeItem: (id: string) => summarizeItem(id),
+  summarizeItem: (...args: unknown[]) => summarizeItem(...args),
   deepDiveItem: (id: string) => deepDiveItem(id),
   fetchRelatedPapers: (id: string) => fetchRelatedPapers(id),
 }))
@@ -169,7 +169,7 @@ describe('DiscoveryDetail', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent(/Generating/)
     expect(await screen.findByText(/runs on a laptop/)).toBeInTheDocument()
-    expect(summarizeItem).toHaveBeenCalledWith('item-1')
+    expect(summarizeItem).toHaveBeenCalledWith('item-1', expect.any(AbortSignal))
     expect(onReady).toHaveBeenCalledWith('item-1')
   })
 

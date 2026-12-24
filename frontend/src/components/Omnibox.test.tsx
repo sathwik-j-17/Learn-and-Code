@@ -62,12 +62,16 @@ describe('Omnibox with results bar', () => {
     expect(screen.queryByRole('button', { name: 'Search the web' })).toBeNull()
     await user.type(screen.getByLabelText('Search posts, models and papers'), 'llama')
     await user.click(screen.getByRole('button', { name: 'Search' }))
-    expect(searchLocal).toHaveBeenCalledWith('llama', { kind: 'all', sinceDays: null })
+    expect(searchLocal).toHaveBeenCalledWith(
+      'llama',
+      { kind: 'all', sinceDays: null },
+      expect.any(AbortSignal),
+    )
     expect(searchWeb).not.toHaveBeenCalled()
     expect(await screen.findByText(/1 saved post/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Search the web' }))
-    expect(searchWeb).toHaveBeenCalledWith('llama')
+    expect(searchWeb).toHaveBeenCalledWith('llama', expect.any(AbortSignal))
     expect(await screen.findByText(/2 result\(s\) from the web/)).toBeInTheDocument()
     expect(screen.getByText(/Unavailable right now: github/)).toBeInTheDocument()
     expect(onResults).toHaveBeenLastCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'b' })]))
@@ -186,6 +190,10 @@ describe('search v2 in the results bar', () => {
     await screen.findByText(/1 saved post/)
 
     await user.selectOptions(screen.getByRole('combobox'), 'Past week')
-    expect(searchLocal).toHaveBeenLastCalledWith('rag', { kind: 'all', sinceDays: 7 })
+    expect(searchLocal).toHaveBeenLastCalledWith(
+      'rag',
+      { kind: 'all', sinceDays: 7 },
+      expect.any(AbortSignal),
+    )
   })
 })

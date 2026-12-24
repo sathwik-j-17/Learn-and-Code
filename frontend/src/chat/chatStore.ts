@@ -30,9 +30,12 @@ export function loadChat(key: string): ChatState {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<ChatState>
       if (Array.isArray(parsed.messages)) {
+        const messages = parsed.messages.filter(isTurn)
         const state: ChatState = {
-          messages: parsed.messages,
-          followUps: Array.isArray(parsed.followUps) ? parsed.followUps : [],
+          messages,
+          followUps: Array.isArray(parsed.followUps)
+            ? parsed.followUps.filter((q): q is string => typeof q === 'string')
+            : [],
         }
         memory.set(key, state)
         return state
@@ -42,6 +45,12 @@ export function loadChat(key: string): ChatState {
     // corrupt entry: start fresh
   }
   return { messages: [], followUps: [] }
+}
+
+function isTurn(value: unknown): value is Turn {
+  if (!value || typeof value !== 'object') return false
+  const turn = value as { role?: unknown; content?: unknown }
+  return (turn.role === 'user' || turn.role === 'assistant') && typeof turn.content === 'string'
 }
 
 export function saveChat(key: string, state: ChatState): void {

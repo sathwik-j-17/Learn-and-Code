@@ -39,9 +39,10 @@ export function DiscoveryDetail({ item, onClose, onAsk, onSummaryReady }: Props)
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let busyRetries = 0
+    const controller = new AbortController()
 
     const load = () => {
-      summarizeItem(itemId)
+      summarizeItem(itemId, controller.signal)
         .then((res) => {
           if (cancelled) return
           setState({ status: 'ready', summary: res.summary, cached: res.cached })
@@ -52,7 +53,7 @@ export function DiscoveryDetail({ item, onClose, onAsk, onSummaryReady }: Props)
           // 503 = the AI provider is rate limiting us for a moment. Wait as long as the
           // server asked, then try again, instead of showing a dead end.
           const busy = err as { status?: number; retryAfter?: number }
-          if (busy.status === 503 && busyRetries < MAX_BUSY_RETRIES) {
+          if ((busy.status === 503 || busy.status === 429) && busyRetries < MAX_BUSY_RETRIES) {
             busyRetries += 1
             const wait = Math.min(Math.max(busy.retryAfter ?? 8, 3), 30)
             setState({
@@ -75,6 +76,7 @@ export function DiscoveryDetail({ item, onClose, onAsk, onSummaryReady }: Props)
     load()
     return () => {
       cancelled = true
+      controller.abort()
       if (timer) clearTimeout(timer)
     }
   }, [itemId, attempt])

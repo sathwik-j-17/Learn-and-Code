@@ -82,6 +82,25 @@ describe('API errors', () => {
       message: 'busy',
     })
   })
+
+  it('formats FastAPI 422 detail lists', async () => {
+    vi.resetModules()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 422,
+        headers: new Headers(),
+        text: () =>
+          Promise.resolve(JSON.stringify({ detail: [{ msg: 'q too short' }, { msg: 'bad kind' }] })),
+      }),
+    )
+    const { searchLocal } = await import('./client')
+    await expect(searchLocal('x')).rejects.toMatchObject({
+      status: 422,
+      message: 'q too short; bad kind',
+    })
+  })
 })
 
 describe('deep dive', () => {

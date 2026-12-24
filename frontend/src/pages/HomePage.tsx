@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, fetchFeed, runPipeline } from '../api/client'
 import { AskLauncher } from '../components/AskLauncher'
 import { markAskSeen } from '../components/askSeen'
@@ -34,22 +34,47 @@ export function HomePage() {
   const [status, setStatus] = useState<string | null>(null)
   const [operator] = useState(isOperator)
 
+  const feedAbort = useRef<AbortController | null>(null)
+  const feedGen = useRef(0)
+
   const loadFeed = useCallback(async (which: FeedFilter) => {
-    setLoading(true)
-    setError(null)
+    feedAbort.current?.abort()
+    const controller = new AbortController()
+    feedAbort.current = controller
+    const gen = ++feedGen.current
     try {
-      const feed = await fetchFeed(which)
+      const feed = await fetchFeed(which, 20, controller.signal)
+      if (gen !== feedGen.current) return
+      setError(null)
       setItems(feed.items)
     } catch (err) {
+      if (controller.signal.aborted || gen !== feedGen.current) return
       setError(err instanceof Error ? err.message : 'Failed to load feed')
     } finally {
-      setLoading(false)
+      if (gen === feedGen.current) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    void loadFeed(filter)
-  }, [loadFeed, filter])
+    feedAbort.current?.abort()
+    const controller = new AbortController()
+    feedAbort.current = controller
+    const gen = ++feedGen.current
+    fetchFeed(filter, 20, controller.signal)
+      .then((feed) => {
+        if (gen !== feedGen.current) return
+        setError(null)
+        setItems(feed.items)
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted || gen !== feedGen.current) return
+        setError(err instanceof Error ? err.message : 'Failed to load feed')
+      })
+      .finally(() => {
+        if (gen === feedGen.current) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [filter])
 
   const search = useSearch(
     (found) => {
@@ -143,7 +168,10 @@ export function HomePage() {
         value={searching ? search.kind : filter}
         onChange={(next) => {
           if (searching) search.setKind(next)
-          else setFilter(next)
+          else {
+            setLoading(true)
+            setFilter(next)
+          }
           setSelectedId(null)
         }}
       />
@@ -158,7 +186,10 @@ export function HomePage() {
           <button
             type="button"
             className="secondary"
-            onClick={() => void loadFeed(filter)}
+            onClick={() => {
+              setLoading(true)
+              void loadFeed(filter)
+            }}
             disabled={loading}
           >
             Reload feed
