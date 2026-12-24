@@ -45,45 +45,65 @@ def parse_datetime(value: str | None) -> datetime | None:
     return parsed.astimezone(timezone.utc)
 
 
+def _local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def _child(node: ET.Element, name: str) -> ET.Element | None:
+    for child in list(node):
+        if _local(child.tag) == name:
+            return child
+    return None
+
+
+def _children(node: ET.Element, name: str) -> list[ET.Element]:
+    return [child for child in list(node) if _local(child.tag) == name]
+
+
 def _text(node: ET.Element | None) -> str:
-    return (node.text or "").strip() if node is not None else ""
+    if node is None:
+        return ""
+    return "".join(node.itertext()).strip()
 
 
 def parse_feed(xml_text: str) -> list[FeedEntry]:
     root = ET.fromstring(xml_text.encode("utf-8") if isinstance(xml_text, str) else xml_text)
     entries: list[FeedEntry] = []
-    if root.tag == f"{ATOM}feed":
-        for entry in root.findall(f"{ATOM}entry"):
+    if _local(root.tag) == "feed":
+        for entry in (el for el in root.iter() if _local(el.tag) == "entry"):
             link = ""
-            for link_el in entry.findall(f"{ATOM}link"):
+            for link_el in _children(entry, "link"):
                 if link_el.get("rel", "alternate") == "alternate":
                     link = link_el.get("href", "")
                     break
             entries.append(
                 FeedEntry(
-                    title=_text(entry.find(f"{ATOM}title")),
+                    title=_text(_child(entry, "title")),
                     link=link,
-                    summary=_text(entry.find(f"{ATOM}summary"))
-                    or _text(entry.find(f"{ATOM}content")),
+                    summary=_text(_child(entry, "summary")) or _text(_child(entry, "content")),
                     published=parse_datetime(
-                        _text(entry.find(f"{ATOM}published"))
-                        or _text(entry.find(f"{ATOM}updated"))
+                        _text(_child(entry, "published")) or _text(_child(entry, "updated"))
                     ),
-                    categories=[c.get("term", "") for c in entry.findall(f"{ATOM}category")],
-                    guid=_text(entry.find(f"{ATOM}id")),
+                    categories=[c.get("term", "") for c in _children(entry, "category")],
+                    guid=_text(_child(entry, "id")),
                 )
             )
         return entries
 
-    for item in root.iter("item"):
+    for item in (el for el in root.iter() if _local(el.tag) == "item"):
+        encoded = ""
+        for child in list(item):
+            if _local(child.tag) == "encoded":
+                encoded = _text(child)
+                break
         entries.append(
             FeedEntry(
-                title=_text(item.find("title")),
-                link=_text(item.find("link")),
-                summary=_text(item.find("description")),
-                published=parse_datetime(_text(item.find("pubDate"))),
-                categories=[_text(c) for c in item.findall("category") if _text(c)],
-                guid=_text(item.find("guid")),
+                title=_text(_child(item, "title")),
+                link=_text(_child(item, "link")),
+                summary=_text(_child(item, "description")) or encoded,
+                published=parse_datetime(_text(_child(item, "pubDate"))),
+                categories=[_text(c) for c in _children(item, "category") if _text(c)],
+                guid=_text(_child(item, "guid")),
             )
         )
     return entries

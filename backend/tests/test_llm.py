@@ -124,12 +124,12 @@ async def test_explain_parses_the_v4_layered_card():
 
 
 @pytest.mark.asyncio
-async def test_explain_rejects_json_without_a_tldr():
+async def test_explain_falls_back_to_the_first_key_point_when_tldr_is_missing():
     def handler(request: httpx.Request) -> httpx.Response:
         return _completion(json.dumps({"key_points": ["a"]}))
 
-    with pytest.raises(ValueError):
-        await _client(handler).explain(ITEM)
+    result = await _client(handler).explain(ITEM)
+    assert result.summary_30s == "a"
 
 
 @pytest.mark.asyncio
@@ -191,6 +191,10 @@ def test_parse_json_object_variants():
     assert parse_json_object(wrapped)["title"]
     with pytest.raises(ValueError):
         parse_json_object('{"title": "no summary"}')
+    fallback = parse_json_object('{"title": "x", "key_points": ["First point"]}')
+    assert fallback["tldr"] == "First point"
+    two = json.dumps(GOOD_JSON) + "\n" + json.dumps({"title": "other", "tldr": "nope"})
+    assert parse_json_object(two)["title"] == GOOD_JSON["title"]
 
 
 def test_estimate_cost():

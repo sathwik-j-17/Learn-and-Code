@@ -249,14 +249,28 @@ def parse_json_object(content: str) -> dict[str, Any]:
     try:
         parsed = json.loads(text)
     except json.JSONDecodeError:
-        start, end = text.find("{"), text.rfind("}")
-        if start == -1 or end <= start:
-            raise
-        parsed = json.loads(text[start : end + 1])
+        parsed = _first_json_object(text)
     if not isinstance(parsed, dict):
         raise ValueError("LLM did not return a JSON object")
     if not _tldr(parsed):
-        raise ValueError("LLM JSON is missing tldr")
+        points = parsed.get("key_points")
+        fallback = ""
+        if isinstance(points, list) and points:
+            fallback = str(points[0]).strip()
+        if not fallback:
+            raise ValueError("LLM JSON is missing tldr")
+        parsed["tldr"] = fallback
+    return parsed
+
+
+def _first_json_object(text: str) -> dict[str, Any]:
+    """Decode the first complete JSON object; do not glue later blobs onto it."""
+    start = text.find("{")
+    if start == -1:
+        raise json.JSONDecodeError("Expecting value", text, 0)
+    parsed, _end = json.JSONDecoder().raw_decode(text[start:])
+    if not isinstance(parsed, dict):
+        raise ValueError("LLM did not return a JSON object")
     return parsed
 
 
