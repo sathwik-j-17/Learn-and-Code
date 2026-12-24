@@ -1,6 +1,6 @@
-import type { FeedItem } from '../types/discovery'
-import { safeHref } from '../safeUrl'
-import { Highlight } from './Highlight'
+import type { FeedItem } from '../../types/discovery'
+import { safeHref } from '../../safeUrl'
+import { Highlight } from '../search/Highlight'
 import { formatMetrics, kindLabel, relativeTime } from './format'
 
 interface Props {

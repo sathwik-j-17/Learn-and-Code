@@ -5,7 +5,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Application configuration loaded from environment / .env files."""
+    """Application configuration loaded from environment / .env files.
+
+    Field groups: settings.mongo, settings.llm, settings.collect, settings.http.
+    """
 
     model_config = SettingsConfigDict(
         env_file=("../.env", ".env"),

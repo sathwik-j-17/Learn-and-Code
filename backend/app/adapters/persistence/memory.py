@@ -55,7 +55,7 @@ class InMemoryRawItemRepository:
     async def list_recent(self, limit: int) -> Sequence[RawItemRecord]:
         items = sorted(
             (i for i in self._items.values() if i.origin != "web"),
-            key=lambda i: i.published_at or i.collected_at,
+            key=lambda i: i.collected_at,
             reverse=True,
         )
         return items[:limit]

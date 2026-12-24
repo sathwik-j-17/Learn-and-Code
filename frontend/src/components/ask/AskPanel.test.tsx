@@ -1,13 +1,13 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { resetChatStore } from '../chat/chatStore'
-import type { FeedItem } from '../types/discovery'
+import { resetChatStore } from '../../chat/chatStore'
+import type { FeedItem } from '../../types/discovery'
 
 const studyChat = vi.fn()
 const chatWithItem = vi.fn()
 
-vi.mock('../api/client', () => ({
+vi.mock('../../api/client', () => ({
   ApiError: class extends Error {
     status = 0
   },

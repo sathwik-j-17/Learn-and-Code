@@ -12,7 +12,7 @@ class FakeApiError extends Error {
   }
 }
 
-vi.mock('../api/client', () => ({
+vi.mock('../../api/client', () => ({
   ApiError: FakeApiError,
   chatWithItem: (...args: unknown[]) => chatWithItem(...args),
 }))

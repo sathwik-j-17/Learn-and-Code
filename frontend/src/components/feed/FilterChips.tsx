@@ -1,4 +1,4 @@
-import type { FeedFilter } from '../types/discovery'
+import type { FeedFilter } from '../../types/discovery'
 
 const FILTERS: Array<{ id: FeedFilter; label: string }> = [
   { id: 'all', label: 'All' },

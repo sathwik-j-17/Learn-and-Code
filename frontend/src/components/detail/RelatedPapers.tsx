@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { fetchRelatedPapers } from '../api/client'
-import { safeHref } from '../safeUrl'
-import type { RelatedPaper } from '../types/discovery'
+import { fetchRelatedPapers } from '../../api/client'
+import { safeHref } from '../../safeUrl'
+import type { RelatedPaper } from '../../types/discovery'
 
 /**
  * "Related papers" for a paper card (Semantic Scholar). Shows nothing unless the server has a

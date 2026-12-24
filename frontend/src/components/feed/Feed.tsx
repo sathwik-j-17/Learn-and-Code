@@ -1,5 +1,5 @@
 import { DiscoveryCard } from './DiscoveryCard'
-import type { FeedItem } from '../types/discovery'
+import type { FeedItem } from '../../types/discovery'
 
 interface Props {
   items: FeedItem[]

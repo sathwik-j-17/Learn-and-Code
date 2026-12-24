@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { deepDiveItem, summarizeItem } from '../api/client'
-import type { Discovery, FeedItem } from '../types/discovery'
-import { safeHref } from '../safeUrl'
-import { kindLabel } from './format'
+import { deepDiveItem, summarizeItem } from '../../api/client'
+import type { Discovery, FeedItem } from '../../types/discovery'
+import { safeHref } from '../../safeUrl'
+import { kindLabel } from '../feed/format'
 import { RelatedPapers } from './RelatedPapers'
 
 interface Props {

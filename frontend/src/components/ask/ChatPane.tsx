@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ApiError, chatWithItem, studyChat } from '../api/client'
-import { loadChat, saveChat, type Turn } from '../chat/chatStore'
-import { safeHref } from '../safeUrl'
+import { ApiError, chatWithItem, studyChat } from '../../api/client'
+import { loadChat, saveChat, type Turn } from '../../chat/chatStore'
+import { safeHref } from '../../safeUrl'
 
 interface Props {
   /** The opened post. Without it the pane is the library-wide chat. */

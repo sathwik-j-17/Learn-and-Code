@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { DiscoveryCard } from './DiscoveryCard'
-import type { FeedItem } from '../types/discovery'
+import type { FeedItem } from '../../types/discovery'
 
 export const sampleItem: FeedItem = {
   id: '1',

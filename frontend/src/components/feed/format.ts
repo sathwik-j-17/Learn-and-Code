@@ -1,4 +1,4 @@
-import type { FeedItem } from '../types/discovery'
+import type { FeedItem } from '../../types/discovery'
 
 const METRIC_LABELS: Array<[string, string]> = [
   ['points', 'points'],

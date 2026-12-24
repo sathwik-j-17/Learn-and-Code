@@ -1,12 +1,12 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FeedItem } from '../types/discovery'
+import type { FeedItem } from '../../types/discovery'
 
 const searchLocal = vi.fn()
 const searchWeb = vi.fn()
 
-vi.mock('../api/client', () => ({
+vi.mock('../../api/client', () => ({
   ApiError: class extends Error {
     status = 0
   },
@@ -17,7 +17,7 @@ vi.mock('../api/client', () => ({
 
 const { Omnibox } = await import('./Omnibox')
 const { ResultsBar } = await import('./ResultsBar')
-const { useSearch } = await import('../hooks/useSearch')
+const { useSearch } = await import('../../hooks/useSearch')
 
 const item = { id: 'a', title: 'Llama 4' } as FeedItem
 
@@ -116,7 +116,7 @@ describe('Omnibox with results bar', () => {
 
   it('shows a rate-limit message from the server', async () => {
     const user = userEvent.setup()
-    const { ApiError } = await import('../api/client')
+    const { ApiError } = await import('../../api/client')
     const err = new ApiError(429, 'x')
     err.status = 429
     err.message = 'Too many searches. Try again in 40s.'
