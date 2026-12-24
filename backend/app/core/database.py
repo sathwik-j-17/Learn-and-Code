@@ -55,7 +55,7 @@ async def ping_db(client: AsyncMongoClient | None) -> bool:
 async def ensure_unique_indexes() -> None:
     """Promote dedupe keys to unique indexes. Duplicate rows are logged, not fatal."""
     for model, field, name in _UNIQUE_INDEXES:
-        collection = model.get_motor_collection()
+        collection = model.get_pymongo_collection()
         try:
             await collection.create_index(
                 [(field, ASCENDING)], unique=True, name=name
