@@ -73,6 +73,33 @@ class HttpxFetcher:
         accept = "application/rss+xml, application/atom+xml, application/xml, text/xml, text/html"
         return (await self._get(url, params, accept)).text
 
+    async def get_text_public(
+        self, url: str, is_public, max_hops: int = 5
+    ) -> str:  # noqa: ANN001
+        """GET ``url`` without auto-redirects; each hop must pass ``is_public``."""
+        accept = "application/rss+xml, application/atom+xml, application/xml, text/xml, text/html"
+        current = url
+        async with httpx.AsyncClient(
+            timeout=self._timeout,
+            follow_redirects=False,
+            transport=self._transport,
+        ) as client:
+            for _ in range(max_hops + 1):
+                if not await is_public(current):
+                    raise ValueError(f"refusing non-public URL {current}")
+                response = await client.get(current, headers=self._headers(current, accept))
+                if response.is_redirect:
+                    location = response.headers.get("location")
+                    if not location:
+                        raise ValueError("redirect without Location")
+                    current = str(response.url.join(location))
+                    continue
+                response.raise_for_status()
+                if len(response.content) > self._max_bytes:
+                    raise ValueError(f"Response from {current} exceeded {self._max_bytes} bytes")
+                return response.text
+        raise ValueError(f"too many redirects fetching {url}")
+
 
 class RateGate:
     """Enforces a minimum interval between requests (e.g. arXiv: 1 request / 3 s)."""

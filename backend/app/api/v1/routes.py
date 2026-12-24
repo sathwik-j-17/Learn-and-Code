@@ -1,4 +1,5 @@
 import hmac
+import os
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request
 
@@ -67,6 +68,10 @@ def _require_pipeline_token(request: Request, token: str | None) -> None:
     """Shared-secret check (header ``X-Pipeline-Token``) when PIPELINE_TOKEN is set."""
     expected = _container(request).settings.pipeline_token
     if not expected:
+        if os.environ.get("RENDER") or os.environ.get("RENDER_SERVICE_ID"):
+            raise HTTPException(
+                status_code=503, detail="PIPELINE_TOKEN is not configured on this server"
+            )
         return
     if not token or not hmac.compare_digest(token.encode(), expected.encode()):
         raise HTTPException(status_code=401, detail="Missing or invalid X-Pipeline-Token")

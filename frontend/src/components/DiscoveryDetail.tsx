@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { deepDiveItem, summarizeItem } from '../api/client'
 import type { Discovery, FeedItem } from '../types/discovery'
+import { safeHref } from '../safeUrl'
 import { kindLabel } from './format'
 import { RelatedPapers } from './RelatedPapers'
 
@@ -130,9 +131,11 @@ export function DiscoveryDetail({ item, onClose, onAsk, onSummaryReady }: Props)
         </button>
       ) : null}
 
-      <a className="detail__source" href={item.url} target="_blank" rel="noreferrer">
-        Open original source
-      </a>
+      {safeHref(item.url) ? (
+        <a className="detail__source" href={safeHref(item.url)} target="_blank" rel="noreferrer">
+          Open original source
+        </a>
+      ) : null}
     </div>
   )
 }

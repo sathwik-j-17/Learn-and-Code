@@ -1,4 +1,5 @@
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -25,10 +26,16 @@ async def lifespan(app: FastAPI):
     app.state.container = build_container(settings)
     app.state.scheduler = None
     if not settings.pipeline_token:
-        logger.warning(
-            "PIPELINE_TOKEN is not set: POST /api/v1/pipeline/run is open. "
-            "Set it outside local development."
-        )
+        if os.environ.get("RENDER") or os.environ.get("RENDER_SERVICE_ID"):
+            logger.error(
+                "PIPELINE_TOKEN is not set on Render: POST /api/v1/pipeline/run and "
+                "GET /api/v1/ops/* are closed until the token is configured."
+            )
+        else:
+            logger.warning(
+                "PIPELINE_TOKEN is not set: POST /api/v1/pipeline/run is open. "
+                "Set it outside local development."
+            )
     if settings.scheduler_enabled:
         app.state.scheduler = build_scheduler(app.state.container)
         app.state.scheduler.start()

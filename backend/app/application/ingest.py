@@ -7,7 +7,7 @@ from app.application.dto import PipelineRunResult, SourceRunResult
 from app.domain.entities import CollectedItem, RawItemRecord, utc_now
 from app.domain.enums import ProcessingStatus
 from app.domain.errors import DuplicateItemError
-from app.domain.hashing import canonicalize_url, content_hash
+from app.domain.hashing import canonicalize_url, content_hash, is_http_url
 from app.domain.metadata import with_keywords
 from app.domain.ports import Collector, RawItemRepository
 
@@ -66,7 +66,7 @@ class RunIngest:
 
         source_result.collected = len(items)
         for item in items:
-            if not item.title.strip() or not item.url.strip():
+            if not item.title.strip() or not item.url.strip() or not is_http_url(item.url):
                 source_result.skipped += 1
                 continue
             try:
@@ -111,6 +111,8 @@ async def store_item(
     web items stay out of the feed. If scheduled collection later finds an item that a web
     search stored first, the item joins the feed (origin becomes "collected").
     """
+    if not is_http_url(item.url):
+        raise ValueError(f"refusing non-http(s) URL: {item.url}")
     digest = item.content_hash or content_hash(item.url, item.title, item.extracted_content)
     existing = await raw_items.find_by_content_hash(digest)
     if existing is None:

@@ -113,6 +113,17 @@ def test_rate_limiter_windows_expire():
     assert SlidingWindowRateLimiter([(0, 60)]).hit("x").allowed  # 0 disables
 
 
+def test_rate_limiter_evicts_oldest_keys_when_over_cap():
+    now = [0.0]
+    limiter = SlidingWindowRateLimiter([(5, 60)], clock=lambda: now[0], max_keys=2)
+    assert limiter.hit("a").allowed
+    now[0] = 1
+    assert limiter.hit("b").allowed
+    now[0] = 2
+    assert limiter.hit("c").allowed
+    assert set(limiter._hits) == {"b", "c"}
+
+
 def test_grounding_uses_whole_short_text():
     ctx = build_grounding_context(_raw(extract="Short abstract about RAG."), "what is it")
     assert ctx.chunks_used == 1

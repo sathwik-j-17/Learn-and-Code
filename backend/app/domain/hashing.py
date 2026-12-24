@@ -13,6 +13,12 @@ TRACKING_PARAMS = {
 }
 
 
+def is_http_url(url: str) -> bool:
+    """True only for absolute http(s) URLs. javascript:/data:/file: are rejected."""
+    parsed = urlparse(url.strip())
+    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+
+
 def canonicalize_url(url: str) -> str:
     parsed = urlparse(url.strip())
     query = [
