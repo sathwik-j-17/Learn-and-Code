@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from app.adapters.collectors import HttpxFetcher, build_collectors
 from app.adapters.collectors.http import HttpFetcher
-from app.adapters.embeddings import GeminiEmbedder
+from app.adapters.embeddings.factory import build_embedder
 from app.adapters.fetch import HttpArticleFetcher
 from app.adapters.llm import UsageTracker, build_llm_client
 from app.adapters.llm.prompt_guard import GroqPromptGuard
@@ -272,16 +272,9 @@ def build_embeddings(
     ledger=None,  # noqa: ANN001
 ) -> tuple[Embedder | None, EmbeddingStore | None, VectorIndex | None]:
     """Gemini embeddings when a key is set and not switched off; otherwise keyword search."""
-    if not cfg.embeddings_enabled or not cfg.gemini_api_key:
+    embedder = build_embedder(cfg, ledger)
+    if embedder is None:
         return None, None, None
-    embedder = GeminiEmbedder(
-        cfg.gemini_api_key,
-        model=cfg.gemini_embedding_model,
-        base_url=cfg.gemini_embedding_base_url,
-        dimensions=cfg.embedding_dimensions,
-        daily_cap=cfg.embed_daily_cap,
-        ledger=ledger,
-    )
     store = MongoEmbeddingStore()
     return embedder, store, VectorIndex(store, embedder.tag, max_items=cfg.semantic_index_size)
 

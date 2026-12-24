@@ -7,7 +7,6 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 from app.adapters.llm.budget import DailyTokenBudget
-from app.adapters.llm.fallback import FallbackLlmClient
 from app.adapters.llm.prompts import item_text
 from app.domain.entities import (
     ChatMessage,
@@ -25,7 +24,7 @@ CHARS_PER_TOKEN = 4
 MAX_COOLDOWN_SECONDS = 600.0
 
 
-class LlmRouter(FallbackLlmClient):
+class LlmRouter:
     """Try providers in order; first success wins.
 
     * Budget: every call reserves an estimate (prompt chars / 4 + output cap) against the
@@ -43,13 +42,21 @@ class LlmRouter(FallbackLlmClient):
         default_cooldown_seconds: float = 30.0,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        super().__init__(clients)
+        if not clients:
+            raise ValueError("LlmRouter needs at least one client")
+        self._clients = list(clients)
+        self.name = getattr(self._clients[0], "name", "llm")
+        self.model = getattr(self._clients[0], "model", "")
         self.budget = budget
         self._summary_out = summary_output_tokens
         self._chat_out = chat_output_tokens
         self._default_cooldown = default_cooldown_seconds
         self._clock = clock
         self._cooldown_until: dict[int, float] = {}
+
+    @property
+    def chain(self) -> list[str]:
+        return [f"{getattr(c, 'name', '?')}:{getattr(c, 'model', '?')}" for c in self._clients]
 
     async def explain(self, item: CollectedItem | RawItemRecord) -> ExplanationResult:
         estimate = (len(item_text(item)) + 3000) // CHARS_PER_TOKEN + self._summary_out
@@ -115,7 +122,10 @@ class LlmRouter(FallbackLlmClient):
                 raise LlmRateLimitedError(
                     "every LLM provider is cooling down", retry_after=min(waits) if waits else None
                 )
-            raise RuntimeError("All LLM providers failed") from last
+            labels = ", ".join(
+                f"{getattr(c, 'name', '?')}:{getattr(c, 'model', '?')}" for c in self._clients
+            )
+            raise RuntimeError(f"All LLM providers failed ({labels})") from last
         except Exception:
             if self.budget is not None and reserved:
                 await self.budget.settle(reserved, 0)

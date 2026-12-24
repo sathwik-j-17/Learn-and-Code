@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 
 from app.adapters.llm.prompts import PROMPT_VERSION, build_summary_prompt, item_text
+from app.adapters.llm.specs import TaskParams
 from app.adapters.llm.usage import UsageTracker, estimate_cost
 from app.domain.card import known_facts
 from app.domain.entities import (
@@ -55,6 +56,8 @@ class OpenAICompatibleLlmClient:
         transport: httpx.AsyncBaseTransport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         send_reasoning_effort: bool = True,
+        summary_params: TaskParams | None = None,
+        chat_params: TaskParams | None = None,
     ) -> None:
         self.name = name
         self.model = model
@@ -71,6 +74,12 @@ class OpenAICompatibleLlmClient:
         self._usage = usage or UsageTracker()
         self._transport = transport
         self._send_reasoning_effort = send_reasoning_effort
+        self._summary_params = summary_params or TaskParams(
+            temperature=0.2, max_tokens=summary_max_tokens, json_object=True
+        )
+        self._chat_params = chat_params or TaskParams(
+            temperature=0.4, max_tokens=chat_max_tokens, json_object=False
+        )
         self._client: httpx.AsyncClient | None = None
 
     def _http(self) -> httpx.AsyncClient:
@@ -113,9 +122,13 @@ class OpenAICompatibleLlmClient:
         )
         payload: dict[str, Any] = {
             "model": self.model,
-            "temperature": 0.2,
-            "max_tokens": self._summary_max_tokens,
-            "response_format": {"type": "json_object"},
+            "temperature": self._summary_params.temperature,
+            "max_tokens": self._summary_params.max_tokens,
+            **(
+                {"response_format": {"type": "json_object"}}
+                if self._summary_params.json_object
+                else {}
+            ),
             "messages": [
                 {"role": "system", "content": prompt.system},
                 {"role": "user", "content": prompt.user},
@@ -130,8 +143,8 @@ class OpenAICompatibleLlmClient:
     async def chat(self, system_prompt: str, messages: Sequence[ChatMessage]) -> ChatReply:
         payload: dict[str, Any] = {
             "model": self.model,
-            "temperature": 0.4,  # a little warmer than summaries: answers should read naturally
-            "max_tokens": self._chat_max_tokens,
+            "temperature": self._chat_params.temperature,
+            "max_tokens": self._chat_params.max_tokens,
             "messages": [{"role": "system", "content": system_prompt}]
             + [{"role": m.role, "content": m.content} for m in messages],
         }
