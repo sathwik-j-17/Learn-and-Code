@@ -163,6 +163,7 @@ class AppContainer:
             guard=self.prompt_guard,
             pool_size=self.settings.study_chat_pool_size,
             top_k=self.settings.study_chat_top_k,
+            semantic=self.semantic_search(),
         )
 
     def embed_pending(self) -> EmbedPending:

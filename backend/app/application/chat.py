@@ -305,6 +305,27 @@ def _terms(text: str) -> set[str]:
     return {t for t in tokenize(text) if t not in _STOPWORDS and len(t) > 1}
 
 
+async def _merge_semantic(raw_items, picked, query, top_k, semantic):  # noqa: ANN001
+    """Add meaning-nearest items when embeddings are available; keep keyword hits first."""
+    try:
+        nearest = await semantic.nearest(query, top_k)
+    except Exception:  # noqa: BLE001 - keyword retrieval remains the fallback
+        return picked
+    seen = {item.id for item in picked}
+    merged = list(picked)
+    for item_id, _score in nearest:
+        if item_id in seen:
+            continue
+        record = await raw_items.get(item_id)
+        if record is None:
+            continue
+        merged.append(record)
+        seen.add(item_id)
+        if len(merged) >= top_k:
+            break
+    return merged[:top_k]
+
+
 def retrieve_library(
     items: Sequence[RawItemRecord], query: str, top_k: int = 6
 ) -> list[RawItemRecord]:
@@ -361,12 +382,14 @@ class StudyChat:
         guard: PromptGuard | None = None,
         pool_size: int = 300,
         top_k: int = 6,
+        semantic=None,  # noqa: ANN001 - SemanticSearch | None
     ) -> None:
         self._raw_items = raw_items
         self._llm = llm
         self._guard = guard
         self._pool_size = pool_size
         self._top_k = top_k
+        self._semantic = semantic
 
     async def execute(self, messages: Sequence[ChatMessage]) -> ChatOutcome:
         if not messages or messages[-1].role != "user":
@@ -377,7 +400,12 @@ class StudyChat:
         # The previous question helps short follow-ups ("and its license?") find sources.
         user_turns = [m.content for m in messages if m.role == "user"][-2:]
         pool = await self._raw_items.list_recent(self._pool_size)
-        picked = retrieve_library(pool, " ".join(user_turns), self._top_k)
+        query = " ".join(user_turns)
+        picked = retrieve_library(pool, query, self._top_k)
+        if self._semantic is not None:
+            picked = await _merge_semantic(
+                self._raw_items, picked, query, self._top_k, self._semantic
+            )
         system_prompt = get_prompt("study").render(
             policy=policy_text(), sources=format_sources(picked)
         ).system
