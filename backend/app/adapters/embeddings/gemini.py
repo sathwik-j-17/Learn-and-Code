@@ -12,6 +12,7 @@ from collections.abc import Sequence
 
 import httpx
 
+from app.adapters.llm.budget import InMemoryTokenLedger, TokenLedger
 from app.domain.entities import utc_now
 from app.domain.errors import EmbeddingError
 
@@ -31,6 +32,7 @@ class GeminiEmbedder:
         daily_cap: int = 800,
         timeout_seconds: float = 20.0,
         transport: httpx.AsyncBaseTransport | None = None,
+        ledger: TokenLedger | None = None,
     ) -> None:
         self.model = model
         self.dimensions = dimensions
@@ -39,23 +41,18 @@ class GeminiEmbedder:
         self._daily_cap = daily_cap
         self._timeout = timeout_seconds
         self._transport = transport
-        self._day = ""
-        self._used = 0
+        self._ledger = ledger or InMemoryTokenLedger()
 
     @property
     def tag(self) -> str:
         """Identifies the vector space: vectors from another model or size are not comparable."""
         return f"{self.model}:{self.dimensions}"
 
-    @property
-    def used_today(self) -> int:
-        self._roll_day()
-        return self._used
+    def _day_key(self) -> str:
+        return f"embed:{utc_now().strftime('%Y-%m-%d')}"
 
-    def _roll_day(self) -> None:
-        today = utc_now().strftime("%Y-%m-%d")
-        if today != self._day:
-            self._day, self._used = today, 0
+    async def used_today(self) -> int:
+        return await self._ledger.used(self._day_key())
 
     async def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
         return await self._embed(list(texts), "RETRIEVAL_DOCUMENT")
@@ -67,11 +64,19 @@ class GeminiEmbedder:
         out: list[list[float]] = []
         for start in range(0, len(texts), BATCH_LIMIT):
             chunk = texts[start : start + BATCH_LIMIT]
-            self._roll_day()
-            if self._used + len(chunk) > self._daily_cap:
-                raise EmbeddingError("daily embedding cap reached")
-            self._used += len(chunk)
-            out.extend(await self._call(chunk, task_type))
+            reserved = False
+            if self._daily_cap > 0:
+                reserved = await self._ledger.try_reserve(
+                    self._day_key(), len(chunk), self._daily_cap
+                )
+                if not reserved:
+                    raise EmbeddingError("daily embedding cap reached")
+            try:
+                out.extend(await self._call(chunk, task_type))
+            except Exception:
+                if reserved:
+                    await self._ledger.add(self._day_key(), -len(chunk))
+                raise
         return out
 
     async def _call(self, texts: list[str], task_type: str) -> list[list[float]]:

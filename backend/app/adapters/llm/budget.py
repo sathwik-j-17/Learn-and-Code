@@ -2,6 +2,8 @@
 
 The count lives in a ledger (Mongo in production) keyed by the UTC day, so a Render
 restart or cold start does not reset it. A cap of 0 disables the check.
+Reservations are atomic: used tokens increase before the provider is called and
+the unused estimate is released afterwards.
 """
 
 import asyncio
@@ -23,21 +25,33 @@ class TokenLedger(Protocol):
     async def add(self, day: str, tokens: int) -> None:
         ...
 
+    async def try_reserve(self, day: str, estimate: int, cap: int) -> bool:
+        ...
+
 
 class InMemoryTokenLedger:
     def __init__(self) -> None:
         self._days: dict[str, int] = {}
+        self._lock = asyncio.Lock()
 
     async def used(self, day: str) -> int:
         return self._days.get(day, 0)
 
     async def add(self, day: str, tokens: int) -> None:
-        self._days[day] = self._days.get(day, 0) + tokens
+        async with self._lock:
+            self._days[day] = max(0, self._days.get(day, 0) + tokens)
+
+    async def try_reserve(self, day: str, estimate: int, cap: int) -> bool:
+        async with self._lock:
+            used = self._days.get(day, 0)
+            if used + max(0, estimate) > cap:
+                return False
+            self._days[day] = used + max(0, estimate)
+            return True
 
 
 class DailyTokenBudget:
-    """Refuses a call when used + estimate would pass the cap (overrun is at most one
-    call's estimation error). Actual usage is recorded after each successful call."""
+    """Atomically reserves an estimate against the daily cap, then settles to actual usage."""
 
     def __init__(
         self,
@@ -60,16 +74,25 @@ class DailyTokenBudget:
     async def reserve(self, estimate: int) -> None:
         if self.cap <= 0:
             return
-        async with self._lock:
+        estimate = max(0, estimate)
+        reserved = await self._ledger.try_reserve(self._day(), estimate, self.cap)
+        if not reserved:
             used = await self._ledger.used(self._day())
-        if used + max(0, estimate) > self.cap:
             raise LlmBudgetExceededError(self.resets_at(), used=used, cap=self.cap)
 
-    async def record(self, tokens: int) -> None:
-        if tokens <= 0:
+    async def settle(self, reserved: int, actual: int) -> None:
+        """Replace a prior reservation with the tokens actually spent."""
+        if self.cap <= 0:
             return
-        async with self._lock:
-            await self._ledger.add(self._day(), tokens)
+        delta = actual - max(0, reserved)
+        if delta:
+            await self._ledger.add(self._day(), delta)
+
+    async def record(self, tokens: int) -> None:
+        """Back-compat: add tokens with no prior reservation."""
+        if tokens <= 0 or self.cap <= 0:
+            return
+        await self._ledger.add(self._day(), tokens)
 
     async def snapshot(self) -> dict:
         return {

@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from beanie import PydanticObjectId
 from beanie.odm.operators.update.general import Inc, Set
 from bson.errors import InvalidId
+from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from app.adapters.persistence.documents import (
@@ -309,5 +310,25 @@ class MongoTokenLedger:
     async def add(self, day: str, tokens: int) -> None:
         await LlmDailyUsageDocument.find_one(LlmDailyUsageDocument.day == day).upsert(
             Inc({LlmDailyUsageDocument.tokens: tokens}),
-            on_insert=LlmDailyUsageDocument(day=day, tokens=tokens, created_at=utc_now()),
+            on_insert=LlmDailyUsageDocument(day=day, tokens=max(0, tokens), created_at=utc_now()),
         )
+        if tokens < 0:
+            doc = await LlmDailyUsageDocument.find_one(LlmDailyUsageDocument.day == day)
+            if doc is not None and doc.tokens < 0:
+                doc.tokens = 0
+                await doc.save()
+
+    async def try_reserve(self, day: str, estimate: int, cap: int) -> bool:
+        estimate = max(0, estimate)
+        collection = LlmDailyUsageDocument.get_pymongo_collection()
+        await collection.update_one(
+            {"day": day},
+            {"$setOnInsert": {"day": day, "tokens": 0, "created_at": utc_now()}},
+            upsert=True,
+        )
+        updated = await collection.find_one_and_update(
+            {"day": day, "tokens": {"$lte": cap - estimate}},
+            {"$inc": {"tokens": estimate}},
+            return_document=ReturnDocument.AFTER,
+        )
+        return updated is not None

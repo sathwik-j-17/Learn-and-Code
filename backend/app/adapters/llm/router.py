@@ -71,38 +71,52 @@ class LlmRouter(FallbackLlmClient):
     async def _route(
         self, op: str, call: Callable[[Any], Awaitable[Any]], estimate: int
     ) -> Any:  # noqa: ANN401
+        reserved = 0
         if self.budget is not None:
             await self.budget.reserve(estimate)
+            reserved = max(0, estimate)
         last: Exception | None = None
         now = self._clock()
-        for index, client in enumerate(self._clients):
-            label = f"{getattr(client, 'name', '?')}:{getattr(client, 'model', '?')}"
-            if self._cooldown_until.get(index, 0) > now:
-                logger.info("llm_router op=%s skip=%s reason=cooldown", op, label)
-                continue
-            try:
-                result = await call(client)
-            except LlmBudgetExceededError:
-                raise
-            except Exception as exc:  # noqa: BLE001
-                last = exc
-                limited = find_rate_limit(exc)
-                if limited is not None:
-                    wait = limited.retry_after or self._default_cooldown
-                    self._cooldown_until[index] = self._clock() + min(
-                        max(wait, 1.0), MAX_COOLDOWN_SECONDS
+        try:
+            for index, client in enumerate(self._clients):
+                label = f"{getattr(client, 'name', '?')}:{getattr(client, 'model', '?')}"
+                if self._cooldown_until.get(index, 0) > now:
+                    logger.info("llm_router op=%s skip=%s reason=cooldown", op, label)
+                    continue
+                try:
+                    result = await call(client)
+                except LlmBudgetExceededError:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    last = exc
+                    limited = find_rate_limit(exc)
+                    if limited is not None:
+                        wait = limited.retry_after or self._default_cooldown
+                        self._cooldown_until[index] = self._clock() + min(
+                            max(wait, 1.0), MAX_COOLDOWN_SECONDS
+                        )
+                    logger.warning(
+                        "llm_router op=%s provider=%s failed: %s", op, label, type(exc).__name__
                     )
-                logger.warning(
-                    "llm_router op=%s provider=%s failed: %s", op, label, type(exc).__name__
+                    continue
+                usage = getattr(result, "usage", None)
+                actual = (
+                    usage.input_tokens + usage.output_tokens if usage is not None else reserved
                 )
-                continue
-            usage = getattr(result, "usage", None)
-            if self.budget is not None and usage is not None:
-                await self.budget.record(usage.input_tokens + usage.output_tokens)
-            return result
-        if last is None:
-            waits = [t - now for t in self._cooldown_until.values() if t > now]
-            raise LlmRateLimitedError(
-                "every LLM provider is cooling down", retry_after=min(waits) if waits else None
-            )
-        raise RuntimeError("All LLM providers failed") from last
+                if self.budget is not None:
+                    await self.budget.settle(reserved, actual)
+                    reserved = 0
+                return result
+            if self.budget is not None and reserved:
+                await self.budget.settle(reserved, 0)
+                reserved = 0
+            if last is None:
+                waits = [t - now for t in self._cooldown_until.values() if t > now]
+                raise LlmRateLimitedError(
+                    "every LLM provider is cooling down", retry_after=min(waits) if waits else None
+                )
+            raise RuntimeError("All LLM providers failed") from last
+        except Exception:
+            if self.budget is not None and reserved:
+                await self.budget.settle(reserved, 0)
+            raise

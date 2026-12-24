@@ -204,7 +204,7 @@ async def test_gemini_embedder_enforces_the_daily_cap_and_reports_errors_without
     await capped.embed_documents(["a", "b"])
     with pytest.raises(EmbeddingError, match="daily"):
         await capped.embed_query("c")
-    assert len(calls) == 1 and capped.used_today == 2
+    assert len(calls) == 1 and await capped.used_today() == 2
 
     def limited(request: httpx.Request) -> httpx.Response:
         return httpx.Response(429, json={"error": "quota"})
@@ -218,6 +218,16 @@ async def test_gemini_embedder_enforces_the_daily_cap_and_reports_errors_without
 
     with pytest.raises(EmbeddingError, match="shape"):
         await _gemini(wrong_shape).embed_query("x")
+
+
+async def test_gemini_failed_call_does_not_count_against_the_daily_cap():
+    def limited(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, json={"error": "quota"})
+
+    embedder = _gemini(limited, daily_cap=1)
+    with pytest.raises(EmbeddingError):
+        await embedder.embed_query("x")
+    assert await embedder.used_today() == 0
 
 
 def test_embeddings_are_off_without_a_key_or_when_disabled():

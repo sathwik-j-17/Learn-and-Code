@@ -269,6 +269,7 @@ class AppContainer:
 
 def build_embeddings(
     cfg: Settings,
+    ledger=None,  # noqa: ANN001
 ) -> tuple[Embedder | None, EmbeddingStore | None, VectorIndex | None]:
     """Gemini embeddings when a key is set and not switched off; otherwise keyword search."""
     if not cfg.embeddings_enabled or not cfg.gemini_api_key:
@@ -279,6 +280,7 @@ def build_embeddings(
         base_url=cfg.gemini_embedding_base_url,
         dimensions=cfg.embedding_dimensions,
         daily_cap=cfg.embed_daily_cap,
+        ledger=ledger,
     )
     store = MongoEmbeddingStore()
     return embedder, store, VectorIndex(store, embedder.tag, max_items=cfg.semantic_index_size)
@@ -332,8 +334,8 @@ def build_container(settings: Settings | None = None) -> AppContainer:
         host_tokens={"huggingface.co": cfg.hf_token, "api.github.com": cfg.github_token},
     )
     raw_items = MongoRawItemRepository()
-    embedder, embedding_store, vector_index = build_embeddings(cfg)
     ledger = MongoTokenLedger()
+    embedder, embedding_store, vector_index = build_embeddings(cfg, ledger)
     live_sources, allowances = build_web_sources(cfg, http, ledger)
     return AppContainer(
         allowances=allowances,
