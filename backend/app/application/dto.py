@@ -35,13 +35,6 @@ class PipelineRunResult:
 
 
 @dataclass
-class FeedQuery:
-    limit: int = 20
-    section: str | None = None
-    source_type: str | None = None
-
-
-@dataclass
 class SummaryOutcome:
     raw: RawItemRecord
     discovery: RankedDiscovery

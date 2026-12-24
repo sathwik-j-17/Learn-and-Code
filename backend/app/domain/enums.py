@@ -85,7 +85,6 @@ class ProcessingStatus(str, Enum):
     COLLECTED = "collected"
     EXPLAINED = "explained"
     FAILED = "failed"
-    SKIPPED_DUPLICATE = "skipped_duplicate"
 
 
 class SummaryStatus(str, Enum):

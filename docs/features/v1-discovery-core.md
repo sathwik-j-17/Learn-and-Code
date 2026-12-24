@@ -2,7 +2,7 @@
 
 **Status:** `in progress` (live collectors, raw feed, summary on open, chat; see [ADR 0002](../adr/0002-raw-feed-lazy-summaries.md))  
 **Owners:** backend + frontend  
-**Related:** [roadmap](../roadmap.md), [architecture](../architecture.md), [product overview](../../ai_knowledge_radar_project_overview.md)
+**Related:** [roadmap](../roadmap.md), [architecture](../architecture.md), [product overview](../overview.md)
 
 ## 1. Problem & goals
 

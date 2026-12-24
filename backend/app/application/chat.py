@@ -308,7 +308,7 @@ def _terms(text: str) -> set[str]:
 def retrieve_library(
     items: Sequence[RawItemRecord], query: str, top_k: int = 6
 ) -> list[RawItemRecord]:
-    """Simple keyword retrieval over stored items (no embeddings yet).
+    """Simple keyword retrieval over stored items. Study chat may also use semantic search.
 
     Title and tag matches weigh more than body matches; an item needs a title/tag hit or
     two distinct body hits to count, so loosely related items are not cited.

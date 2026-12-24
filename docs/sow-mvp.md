@@ -8,7 +8,7 @@
 
 ## 1. Project name
 
-**AI Knowledge Radar** (working title; repo: `Ai_newsletter`)
+**AI Knowledge Radar** (working title; repo: `Learn-and-Code`)
 
 ## 2. Problem statement
 

@@ -13,7 +13,7 @@ Start here if you are contributing to AI Knowledge Radar.
 7. Feature spec for the version you will work on → [features/](./features/README.md)  
 8. **[Contributing](./contributing.md)** + **[Dependencies](./dependencies.md)**  
 
-Optional depth: [product overview](../ai_knowledge_radar_project_overview.md), [research findings](../research/v1_research_findings.md).
+Optional depth: [product overview](./overview.md), [research findings](../research/v1_research_findings.md).
 
 ---
 
@@ -30,7 +30,7 @@ Optional depth: [product overview](../ai_knowledge_radar_project_overview.md), [
 
 | Doc | Audience | Purpose |
 |---|---|---|
-| [Product overview](../ai_knowledge_radar_project_overview.md) | Everyone | Original vision & principles |
+| [Product overview](./overview.md) | Everyone | Original vision & principles |
 | [Roadmap](./roadmap.md) | Everyone | Versioned delivery plan (V1–V7) |
 | [Feature specs](./features/README.md) | Engineers | Detailed per-version requirements |
 | [Research findings](../research/v1_research_findings.md) | Backend / product | Competitor & pipeline research |

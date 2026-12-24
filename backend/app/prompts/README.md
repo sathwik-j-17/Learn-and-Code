@@ -6,7 +6,10 @@ Python.
 ```
 prompts/
   registry.py        # loader: get_prompt("chat").render(title=..., article=...)
-  chat/v1.md         # "Ask this post" research / Q&A assistant (+ follow-up questions)
+  chat/v1.md         # earlier post-chat prompt (kept as history)
+  chat/v2.md         # "Ask this post" research / Q&A assistant (+ follow-up questions)
+  study/v1.md        # library / study chat across the radar
+  policy/v1.md       # shared scope and safety policy
   summary/v4.md      # layered, type-aware card: TL;DR, key points, use-it-if, facts (JSON output)
   summary/v3.md      # the earlier seven-section card (kept as history)
   deep_dive/v1.md    # "go deeper" text, written only when the reader asks (plain text)
