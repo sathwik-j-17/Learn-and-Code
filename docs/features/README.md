@@ -12,6 +12,18 @@ Each file is a contract for engineers: problem, requirements, data model, APIs, 
 | [v6-trends-and-companion.md](./v6-trends-and-companion.md) | V6 | Trends, briefings, digests |
 | [v7-scaling-platform.md](./v7-scaling-platform.md) | V7 | Scale, queues, SLOs, cost control |
 
+## Current implementation slices (do these next, in order)
+
+| Spec | Slice | Theme |
+|---|---|---|
+| [now-implementation-plan.md](./now-implementation-plan.md) | — | Selected work, order, decisions |
+| [now-01-mandatory-login.md](./now-01-mandatory-login.md) | 1 | Product features require a signed-in user |
+| [now-02-user-chat-threads.md](./now-02-user-chat-threads.md) | 2 | Per-user chat history and model context |
+| [now-03-bookmarks.md](./now-03-bookmarks.md) | 3 | Bookmarks / read-later |
+| [now-04-thumbs.md](./now-04-thumbs.md) | 4 | Private thumbs up/down + small feed nudge |
+| [now-05-ask-paper.md](./now-05-ask-paper.md) | 5 | Paste an arXiv id/URL → grounded brief |
+| [now-06-ask-concept.md](./now-06-ask-concept.md) | 6 | Ask a concept → definition + related items |
+
 ## Spec template (use for new features)
 
 When adding a feature outside these versions, copy this structure:
