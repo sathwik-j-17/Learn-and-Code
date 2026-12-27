@@ -39,4 +39,4 @@ USER app
 
 EXPOSE 8000
 # Render (and most PaaS) inject $PORT; default 8000 for local `docker run`.
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --app-dir ."]
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --app-dir . --proxy-headers --forwarded-allow-ips '*'"]

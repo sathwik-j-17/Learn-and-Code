@@ -3,6 +3,7 @@ import hmac
 from fastapi import APIRouter, Header, HTTPException, Query, Request
 
 from app.adapters.ratelimit import SlidingWindowRateLimiter
+from app.api.deps import client_key, get_container
 from app.api.v1.schemas import (
     ChatMessageIn,
     ChatRequest,
@@ -48,22 +49,9 @@ from app.domain.errors import LlmBudgetExceededError
 router = APIRouter()
 
 
-def _container(request: Request) -> AppContainer:
-    return request.app.state.container
-
-
-def _client_key(request: Request) -> str:
-    settings = _container(request).settings
-    if settings.trust_proxy_headers:
-        forwarded = request.headers.get("x-forwarded-for", "")
-        if forwarded:
-            return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
-
-
 def _require_pipeline_token(request: Request, token: str | None) -> None:
     """Shared-secret check (header ``X-Pipeline-Token``) when PIPELINE_TOKEN is set."""
-    expected = _container(request).settings.pipeline_token
+    expected = get_container(request).settings.pipeline_token
     if not expected:
         return
     if not token or not hmac.compare_digest(token.encode(), expected.encode()):
@@ -73,7 +61,7 @@ def _require_pipeline_token(request: Request, token: str | None) -> None:
 def _enforce_limit(limiter: SlidingWindowRateLimiter | None, request: Request, what: str) -> None:
     if limiter is None:
         return
-    decision = limiter.hit(_client_key(request))
+    decision = limiter.hit(client_key(request))
     if not decision.allowed:
         raise HTTPException(
             status_code=429,
@@ -153,7 +141,7 @@ def _discovery_out(item: RankedDiscovery) -> DiscoveryOut:
 
 @router.get("/health", response_model=HealthResponse)
 async def health(request: Request) -> HealthResponse:
-    container = _container(request)
+    container = get_container(request)
     settings = container.settings
     llm = container.llm
     last_ingest = await _last_ingest(container)
@@ -214,7 +202,7 @@ async def get_feed(
     kinds = _parse_kinds(kind)
     if kinds:
         section = None
-    items = await _container(request).list_feed().execute(
+    items = await get_container(request).list_feed().execute(
         limit=limit,
         section=section.value if section else None,
         source_type=source_type,
@@ -257,7 +245,7 @@ async def search(
     """Search stored items. Understands plain questions (filler words are ignored, quoted
     phrases and "latest" / "best" are honoured), matches parts of names, and orders by
     relevance, freshness and popularity. Never calls an external API or an LLM."""
-    container = _container(request)
+    container = get_container(request)
     _enforce_limit(container.search_limiter, request, "search")
     kinds = _parse_kinds(kind)
     filters = SearchFilters(
@@ -298,7 +286,7 @@ async def search_web(
     """"Search the web": fetch fresh results from HF Hub, arXiv, Hacker News and GitHub,
     store them (deduped like collection) and return them. Only runs when the reader asks;
     rate-limited per IP and cached per query for WEB_SEARCH_CACHE_MINUTES."""
-    container = _container(request)
+    container = get_container(request)
     if container.live_search is None:
         raise HTTPException(status_code=503, detail="Web search is not configured here.")
     if not container.live_search.is_cached(q):  # cache hits cost nothing upstream
@@ -319,7 +307,7 @@ async def search_web(
 async def web_search_quota(request: Request) -> QuotaResponse:
     """How much of each metered free-tier web source (Tavily) has been used this period.
     Empty when none is configured, so the page shows nothing."""
-    container = _container(request)
+    container = get_container(request)
     quotas = [
         QuotaOut(name=a.name, used=await a.used(), cap=a.cap, period=a.period)
         for a in container.allowances.values()
@@ -330,7 +318,7 @@ async def web_search_quota(request: Request) -> QuotaResponse:
 @router.get("/api/v1/items/{item_id}", response_model=ItemDetailOut)
 async def get_item(item_id: str, request: Request) -> ItemDetailOut:
     """Raw item plus cached summary if present. Never generates."""
-    found = await _container(request).get_item().execute(item_id)
+    found = await get_container(request).get_item().execute(item_id)
     if found is None:
         raise HTTPException(status_code=404, detail="Item not found")
     item, summary = found
@@ -344,7 +332,7 @@ async def get_item(item_id: str, request: Request) -> ItemDetailOut:
 async def related_papers(item_id: str, request: Request) -> RelatedPapersResponse:
     """Papers related to an arXiv paper item (Semantic Scholar). Status "off" when no key is
     configured, so the page simply shows no box. Never breaks the paper card."""
-    container = _container(request)
+    container = get_container(request)
     if container.related_papers is None or not container.related_papers.enabled:
         return RelatedPapersResponse(status="off")
     _enforce_limit(container.search_limiter, request, "related papers")
@@ -366,7 +354,7 @@ async def related_papers(item_id: str, request: Request) -> RelatedPapersRespons
 @router.post("/api/v1/items/{item_id}/summarize", response_model=SummarizeResponse)
 async def summarize_item(item_id: str, request: Request) -> SummarizeResponse:
     """Generate the plain-language summary once, cache it, return it."""
-    container = _container(request)
+    container = get_container(request)
     found = await container.get_item().execute(item_id)
     if found is None:
         raise HTTPException(status_code=404, detail="Item not found")
@@ -399,7 +387,7 @@ async def summarize_item(item_id: str, request: Request) -> SummarizeResponse:
 async def deep_dive_item(item_id: str, request: Request) -> DeepDiveResponse:
     """Tier 2 of the card: the longer explanation, generated only when asked and cached on
     the summary. The item must be summarised first (409 otherwise)."""
-    container = _container(request)
+    container = get_container(request)
     use_case = container.deep_dive_item()
     try:
         done = await use_case.cached(item_id)
@@ -445,7 +433,7 @@ async def chat(body: StudyChatRequest, request: Request) -> ChatResponse:
 async def _chat(
     request: Request, body_messages: list[ChatMessageIn], item_id: str | None
 ) -> ChatResponse:
-    container = _container(request)
+    container = get_container(request)
     if body_messages[-1].role != "user":
         raise HTTPException(status_code=422, detail="The last message must be from the user")
     if item_id is not None and await container.raw_items.get(item_id) is None:
@@ -484,7 +472,7 @@ def _chat_out(outcome: ChatOutcome, item_id: str | None) -> ChatResponse:
 @router.get("/api/v1/discoveries/{discovery_id}", response_model=DiscoveryOut)
 async def get_discovery(discovery_id: str, request: Request) -> DiscoveryOut:
     """Cached explanation by its own id (kept for backwards compatibility)."""
-    item = await _container(request).get_discovery().execute(discovery_id)
+    item = await get_container(request).get_discovery().execute(discovery_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Discovery not found")
     return _discovery_out(item)
@@ -503,7 +491,7 @@ async def run_pipeline(
     """
     _require_pipeline_token(request, x_pipeline_token)
     try:
-        result = await _container(request).run_ingest_exclusive(trigger="api", force=force)
+        result = await get_container(request).run_ingest_exclusive(trigger="api", force=force)
     except IngestAlreadyRunningError as exc:
         raise HTTPException(status_code=409, detail="An ingest run is already in progress") from exc
     return PipelineRunResponse(
@@ -536,7 +524,7 @@ async def ingest_runs(
 ) -> RunsResponse:
     """Recent pipeline runs (newest first) with per-source results. Kept 60 days."""
     _require_pipeline_token(request, x_pipeline_token)
-    runs = await _container(request).ingest_runs.list_recent(limit)
+    runs = await get_container(request).ingest_runs.list_recent(limit)
     return RunsResponse(runs=[_run_out(r) for r in runs])
 
 
@@ -547,4 +535,4 @@ async def llm_usage(
 ) -> UsageResponse:
     """LLM calls, tokens and estimated cost since the process started."""
     _require_pipeline_token(request, x_pipeline_token)
-    return UsageResponse(**_container(request).usage.snapshot())
+    return UsageResponse(**get_container(request).usage.snapshot())

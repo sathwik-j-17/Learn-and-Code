@@ -29,9 +29,11 @@ vi.mock('../auth/AuthContext', () => ({
   useAuth: () => ({
     user: null,
     loading: false,
+    bootError: null,
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),
+    retryBoot: vi.fn(),
   }),
 }))
 

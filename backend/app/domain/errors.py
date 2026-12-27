@@ -38,6 +38,10 @@ class EmbeddingError(RuntimeError):
     """The embedding provider failed or its daily cap is used up. Search falls back to keywords."""
 
 
+class DuplicateEmailError(Exception):
+    """A user with this email already exists."""
+
+
 class QuotaExceededError(RuntimeError):
     """A metered free-tier API (Tavily, Semantic Scholar) has used its allowance for the period."""
 

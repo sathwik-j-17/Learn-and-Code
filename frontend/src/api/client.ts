@@ -40,21 +40,38 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   })
   if (!response.ok) {
     const text = await response.text()
-    let detail = text
+    let detail = `Request failed (${response.status})`
     try {
       const parsed = JSON.parse(text) as { detail?: unknown }
-      if (typeof parsed.detail === 'string') detail = parsed.detail
+      detail = formatApiDetail(parsed.detail, detail)
     } catch {
-      // not JSON; keep raw text
+      if (text) detail = text
     }
     const retryHeader = Number(response.headers.get('Retry-After'))
     throw new ApiError(
       response.status,
-      detail || `Request failed (${response.status})`,
+      detail,
       Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : undefined,
     )
   }
   return response.json() as Promise<T>
+}
+
+function formatApiDetail(detail: unknown, fallback: string): string {
+  if (typeof detail === 'string' && detail.trim()) return detail
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => {
+        if (item && typeof item === 'object' && 'msg' in item) {
+          const msg = (item as { msg?: unknown }).msg
+          return typeof msg === 'string' ? msg : ''
+        }
+        return ''
+      })
+      .filter(Boolean)
+    if (messages.length) return messages.join(' ')
+  }
+  return fallback
 }
 
 export { request }

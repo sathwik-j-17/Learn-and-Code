@@ -1,12 +1,27 @@
 import { ApiError, request } from '../api/client'
 import type { AuthUser } from './types'
 
-export function fetchMe(): Promise<AuthUser> {
+export interface AuthPolicy {
+  password_min_length: number
+}
+
+function fetchMe(): Promise<AuthUser> {
   return request<AuthUser>('/api/v1/me')
 }
 
+let refreshInFlight: Promise<AuthUser> | null = null
+
 export function refreshSession(): Promise<AuthUser> {
-  return request<AuthUser>('/api/v1/auth/refresh', { method: 'POST' })
+  if (!refreshInFlight) {
+    refreshInFlight = request<AuthUser>('/api/v1/auth/refresh', { method: 'POST' }).finally(() => {
+      refreshInFlight = null
+    })
+  }
+  return refreshInFlight
+}
+
+export function fetchAuthPolicy(): Promise<AuthPolicy> {
+  return request<AuthPolicy>('/api/v1/auth/policy')
 }
 
 export function register(

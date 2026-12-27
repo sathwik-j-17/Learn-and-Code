@@ -1,7 +1,10 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEV_JWT_SECRET = "dev-only-change-me-jwt-secret-not-for-production"
 
 
 class Settings(BaseSettings):
@@ -15,6 +18,10 @@ class Settings(BaseSettings):
 
     mongodb_uri: str = "mongodb://localhost:27017"
     mongodb_db: str = "ai_knowledge_radar"
+    # `production` refuses the public JWT default and requires Secure cookies.
+    app_env: Literal["dev", "production"] = "dev"
+    # Render injects RENDER=true; treat that as production even if APP_ENV is unset.
+    render: bool = False
 
     # LLM (used only on demand: summary on first open, chat). See docs/adr/0002.
     use_mock_llm: bool = True
@@ -102,7 +109,7 @@ class Settings(BaseSettings):
 
     # V2 Layer-1 auth: JWT access + rotating refresh in HttpOnly cookies (ADR 0003).
     # Change JWT_SECRET outside local/dev; never commit a production value.
-    jwt_secret: str = "dev-only-change-me-jwt-secret-not-for-production"
+    jwt_secret: str = DEV_JWT_SECRET
     jwt_access_ttl_minutes: int = 30
     refresh_ttl_days: int = 14
     access_cookie_name: str = "radar_access"
@@ -110,6 +117,9 @@ class Settings(BaseSettings):
     # Secure cookies require HTTPS. Leave false for local HTTP; true on Render.
     session_cookie_secure: bool = False
     auth_rate_limit_per_minute: int = 10
+    auth_refresh_rate_limit_per_minute: int = 30
+    # Concurrent tabs can replay a just-rotated token; treat that as a race, not theft.
+    refresh_reuse_grace_seconds: int = 30
     # Minimum password length for register (and login length check is not applied).
     auth_password_min_length: int = 10
 
@@ -182,6 +192,25 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env == "production" or self.render
+
+    @model_validator(mode="after")
+    def _enforce_production_auth(self) -> "Settings":
+        if not self.is_production:
+            return self
+        secret = self.jwt_secret.strip()
+        if secret == DEV_JWT_SECRET or len(secret) < 32:
+            raise ValueError(
+                "JWT_SECRET must be a long random value when APP_ENV=production or RENDER=true"
+            )
+        if not self.session_cookie_secure:
+            raise ValueError(
+                "SESSION_COOKIE_SECURE must be true when APP_ENV=production or RENDER=true"
+            )
+        return self
 
 
 @lru_cache

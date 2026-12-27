@@ -74,6 +74,29 @@ describe('feed filters', () => {
 describe('API errors', () => {
   afterEach(() => vi.unstubAllGlobals())
 
+  it('turns FastAPI 422 detail lists into a short message', async () => {
+    vi.resetModules()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 422,
+        headers: new Headers(),
+        text: () =>
+          Promise.resolve(
+            JSON.stringify({
+              detail: [{ loc: ['body', 'email'], msg: 'String should have at least 3 characters' }],
+            }),
+          ),
+      }),
+    )
+    const { fetchFeed } = await import('./client')
+    await expect(fetchFeed('all', 5)).rejects.toMatchObject({
+      status: 422,
+      message: 'String should have at least 3 characters',
+    })
+  })
+
   it('exposes the Retry-After header on a 503', async () => {
     vi.resetModules()
     vi.stubGlobal(

@@ -18,6 +18,12 @@ services:
         value: ai_knowledge_radar
 
       # --- Security ---
+      - key: APP_ENV
+        value: production
+      - key: JWT_SECRET # signs access JWTs; generated once and never stored in git
+        generateValue: true
+      - key: SESSION_COOKIE_SECURE # HTTPS-only auth cookies
+        value: "true"
       - key: PIPELINE_TOKEN # guards POST /api/v1/pipeline/run and GET /api/v1/ops/usage
         sync: false
       - key: TRUST_PROXY_HEADERS # Render sits behind a proxy: rate-limit per real client IP
