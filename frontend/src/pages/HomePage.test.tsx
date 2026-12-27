@@ -9,6 +9,7 @@ const runPipeline = vi.fn()
 const summarizeItem = vi.fn()
 const studyChat = vi.fn()
 const chatWithItem = vi.fn()
+const logout = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 
 vi.mock('../api/client', () => ({
   ApiError: class extends Error {
@@ -27,12 +28,17 @@ vi.mock('../api/client', () => ({
 
 vi.mock('../auth/AuthContext', () => ({
   useAuth: () => ({
-    user: null,
+    user: {
+      id: 'u1',
+      email: 'ada@example.com',
+      display_name: 'Ada',
+      role: 'user',
+    },
     loading: false,
     bootError: null,
     login: vi.fn(),
     register: vi.fn(),
-    logout: vi.fn(),
+    logout,
     retryBoot: vi.fn(),
   }),
 }))
@@ -166,6 +172,14 @@ describe('HomePage', () => {
     const launcher = document.querySelector('.launcher') as HTMLElement
     await user.click(within(launcher).getByRole('button', { name: 'Ask AI' }))
     expect(screen.getByRole('complementary', { name: 'Ask AI' })).toBeInTheDocument()
+  })
+
+  it('logs out from the account chip', async () => {
+    const user = userEvent.setup()
+    render(<HomePage />)
+    expect(await screen.findByText('Ada')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Log out' }))
+    expect(logout).toHaveBeenCalled()
   })
 
   it('shows Refresh sources only to the operator (?operator=1) and remembers it', async () => {

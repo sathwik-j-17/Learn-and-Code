@@ -146,7 +146,7 @@ The feed caps items per source (`FEED_MAX_PER_SOURCE`) so one busy source cannot
 ## 5. System flow — read path (current code)
 
 ```text
-Browser
+Browser (signed-in session cookie)
   → GET /api/v1/feed?section=news|hub
   → ListFeed use case
   → RawItemRepository.list_recent + Ranker.rank (+ per-source cap)
@@ -201,7 +201,7 @@ First screen stays a **feed composition**, not a multi-widget dashboard.
 
 | Action | Anonymous | User | Moderator | Admin |
 |---|---|---|---|---|
-| Read public feed | Yes | Yes | Yes | Yes |
+| Read feed / search / chat | No | Yes | Yes | Yes |
 | Bookmark / prefs | No | Own | Own | Own |
 | Submit reel/post | No | Yes | Yes | Yes |
 | Approve/hide UGC | No | No | Yes | Yes |

@@ -33,3 +33,4 @@ Local dev: Vite proxies `/api` so cookies stay same-origin with `SameSite=Lax`. 
 - CSRF: `SameSite=Lax` plus Origin checks on mutating auth routes against the request origin or `CORS_ORIGINS`.
 - The frontend retries `/me` once after a silent `POST /api/v1/auth/refresh` on `401`.
 - Failed refresh leaves cookies in place so a slower concurrent tab cannot clear a session another tab just renewed.
+- Product routes later required a session; see [ADR 0004](./0004-product-routes-require-session.md).

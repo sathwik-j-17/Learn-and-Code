@@ -22,7 +22,7 @@ Open http://localhost:5173
 
 The home page has one box for searching and asking, type chips (All, Papers, Models, Repos, News) and an **Ask AI** panel on the right (a bottom sheet on phones). Opening a card generates its summary and offers a **Summary | Ask AI** tab bar; Ask AI is about that post, or all posts.
 
-**Log in / Register** live in the top bar (`/login`, `/register`). Auth uses HttpOnly JWT access and refresh cookies; the public feed works without an account.
+The app opens on **Log in** (`/login`) until a session is restored. **Register** is at `/register`. Auth uses HttpOnly JWT access and refresh cookies; the feed, search, summarize and chat need that session.
 
 Visitors do not see the operator buttons. Open the site once with `?operator=1` to show **Refresh sources** and **Reload feed** in that browser (`?operator=0` hides them again). Refreshing needs the backend, Mongo and, when set, the pipeline token.
 

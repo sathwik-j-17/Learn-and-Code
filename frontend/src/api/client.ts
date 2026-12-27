@@ -11,6 +11,7 @@ import type {
   SummarizeResponse,
   WebQuota,
 } from '../types/discovery'
+import { refreshSession } from '../auth/refresh'
 
 // Same-origin by default: Vite proxies /api in dev; production API serves the SPA.
 // VITE_API_URL overrides; an explicit empty string also means same-origin.
@@ -28,7 +29,37 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+type SignedOutHandler = () => void
+
+let signedOutHandler: SignedOutHandler | null = null
+
+/** AuthContext registers this so a failed product refresh can drop the session. */
+export function setSignedOutHandler(handler: SignedOutHandler | null): void {
+  signedOutHandler = handler
+}
+
+function isAuthPath(path: string): boolean {
+  return path.startsWith('/api/v1/auth/')
+}
+
+async function readError(response: Response): Promise<ApiError> {
+  const text = await response.text()
+  let detail = `Request failed (${response.status})`
+  try {
+    const parsed = JSON.parse(text) as { detail?: unknown }
+    detail = formatApiDetail(parsed.detail, detail)
+  } catch {
+    if (text) detail = text
+  }
+  const retryHeader = Number(response.headers.get('Retry-After'))
+  return new ApiError(
+    response.status,
+    detail,
+    Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : undefined,
+  )
+}
+
+async function request<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
     credentials: 'include',
@@ -38,23 +69,25 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...(init?.headers ?? {}),
     },
   })
-  if (!response.ok) {
-    const text = await response.text()
-    let detail = `Request failed (${response.status})`
-    try {
-      const parsed = JSON.parse(text) as { detail?: unknown }
-      detail = formatApiDetail(parsed.detail, detail)
-    } catch {
-      if (text) detail = text
-    }
-    const retryHeader = Number(response.headers.get('Retry-After'))
-    throw new ApiError(
-      response.status,
-      detail,
-      Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : undefined,
-    )
+  if (response.ok) {
+    return response.json() as Promise<T>
   }
-  return response.json() as Promise<T>
+  const error = await readError(response)
+  const sessionExpired =
+    error.status === 401 && error.message === 'Not authenticated' && !isAuthPath(path)
+  if (sessionExpired && !retried) {
+    try {
+      await refreshSession()
+      return request<T>(path, init, true)
+    } catch {
+      signedOutHandler?.()
+      throw error
+    }
+  }
+  if (sessionExpired && retried) {
+    signedOutHandler?.()
+  }
+  throw error
 }
 
 function formatApiDetail(detail: unknown, fallback: string): string {

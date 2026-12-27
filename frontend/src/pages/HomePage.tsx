@@ -22,7 +22,7 @@ function wideScreen(): boolean {
 }
 
 export function HomePage() {
-  const { user, loading: authLoading, logout, bootError, retryBoot } = useAuth()
+  const { user, logout, bootError, retryBoot } = useAuth()
   const [filter, setFilter] = useState<FeedFilter>('all')
   const [items, setItems] = useState<FeedItem[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -141,27 +141,22 @@ export function HomePage() {
         </div>
         <Omnibox search={search} onAsk={openAsk} />
         <div className="topbar__auth" aria-label="Account">
-          {authLoading ? (
-            <span className="muted">…</span>
-          ) : user ? (
+          {user ? (
             <>
               <span className="topbar__user" title={user.email}>
                 {user.display_name}
               </span>
-              <button type="button" className="secondary" onClick={() => void logout()}>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  void logout().then(() => navigate('login'))
+                }}
+              >
                 Log out
               </button>
             </>
-          ) : (
-            <>
-              <button type="button" className="secondary" onClick={() => navigate('login')}>
-                Log in
-              </button>
-              <button type="button" onClick={() => navigate('register')}>
-                Register
-              </button>
-            </>
-          )}
+          ) : null}
         </div>
       </header>
 

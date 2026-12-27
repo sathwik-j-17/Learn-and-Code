@@ -133,9 +133,10 @@ Share the Render URL. No install, no local setup. Expect:
 
 - **First load after idle takes ~50-60 s** (free tier cold start). Later requests are fast.
   Open the URL a minute before a demo to wake it.
+- Testers register or log in first. The feed, search, summaries and chat need that session.
 - The feed shows the latest collected items; open one for the plain-language summary
   (generated on first open, then cached) and use the chat box to ask about the post.
-- Rate limits apply per visitor, so one tester cannot burn the shared free LLM quota.
+- Rate limits apply per IP and per account, so one tester cannot burn the shared free LLM quota.
 
 ## Configuration reference (deployment-related)
 

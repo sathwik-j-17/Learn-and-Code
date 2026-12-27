@@ -33,7 +33,7 @@ Ai_newsletter/
 ### Read feed
 
 ```text
-frontend HomePage
+frontend HomePage (session cookie required)
   → GET /api/v1/feed
   → api/v1/routes.get_feed
   → application/list_feed.ListFeed

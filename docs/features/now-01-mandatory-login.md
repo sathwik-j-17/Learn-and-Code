@@ -1,6 +1,6 @@
 # Slice 1 — Mandatory login for product features
 
-**Status:** `planned`  
+**Status:** `done`  
 **Depends on:** V2 Layer-1 identity ([ADR 0003](../adr/0003-jwt-cookie-auth.md))  
 **Next:** [Slice 2 — user chat threads](./now-02-user-chat-threads.md)  
 **Plan index:** [now-implementation-plan.md](./now-implementation-plan.md)
@@ -197,13 +197,13 @@ Do **not** put auth checks only in React. The API is the gate.
 
 ## 10. Exit criteria
 
-- [ ] Every product API route in §3.1 returns 401 without a valid access cookie
-- [ ] Signed-out UI cannot reach the feed
-- [ ] Signed-in UI still supports feed, search, summarize, chat
-- [ ] Silent refresh still restores a session when the access cookie expired
-- [ ] Origin check covers mutating product POSTs
-- [ ] Existing auth tests pass; product tests authenticate first
-- [ ] Docs no longer say the feed is public
+- [x] Every product API route in §3.1 returns 401 without a valid access cookie
+- [x] Signed-out UI cannot reach the feed
+- [x] Signed-in UI still supports feed, search, summarize, chat
+- [x] Silent refresh still restores a session when the access cookie expired
+- [x] Origin check covers mutating product POSTs
+- [x] Existing auth tests pass; product tests authenticate first
+- [x] Docs no longer say the feed is public
 
 ## 11. Out of scope
 

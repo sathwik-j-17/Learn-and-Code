@@ -1,6 +1,6 @@
 # V2 — Accounts, authentication, authorization & personalization
 
-**Status:** `in_progress` (Layer-1 identity done. Next selected slices: [mandatory login](./now-01-mandatory-login.md), [bookmarks](./now-03-bookmarks.md), [thumbs](./now-04-thumbs.md))  
+**Status:** `in_progress` (Layer-1 identity done. Product routes require a session — [ADR 0004](../adr/0004-product-routes-require-session.md). Next selected slices: [bookmarks](./now-03-bookmarks.md), [thumbs](./now-04-thumbs.md))  
 **Depends on:** V1 live feed useful enough to personalize  
 **Unlocks:** V3 push sync, V4 UGC authorship, V5 user-scoped chat
 
@@ -50,7 +50,7 @@ Rules:
 
 - Users can only mutate their own profile/bookmarks unless elevated.
 - Admin routes require `admin` role.
-- Public feed remains readable; personalized fields require auth.
+- Product feed, search, summarize and chat require a signed-in account ([now-01](./now-01-mandatory-login.md)). Personalized fields still require auth.
 
 ### 3.3 User profile & preferences
 
@@ -92,7 +92,7 @@ Still enforce max feed size and diversity caps.
 | POST | `/api/v1/auth/logout` | cookie | Revoke refresh |
 | GET | `/api/v1/auth/policy` | public | Password min length for the register form |
 | GET | `/api/v1/me` | user | Profile (prefs PATCH later) |
-| GET | `/api/v1/feed` | optional | Personalized if authed (later) |
+| GET | `/api/v1/feed` | user | Ranked feed; session required |
 | GET/POST/DELETE | `/api/v1/me/bookmarks` | user | Bookmarks (later) |
 | PUT | `/api/v1/me/discoveries/{id}/state` | user | read/feedback (later) |
 

@@ -72,10 +72,10 @@ async def test_failure_marks_item_and_allows_retry(container: AppContainer):
 
 
 @pytest.mark.asyncio
-async def test_summary_failure_returns_502(client, container):
+async def test_summary_failure_returns_502(auth_client, container):
     await container.raw_items.save(_raw())
     container.llm = FailingLlm()
-    response = await client.post("/api/v1/items/r1/summarize")
+    response = await auth_client.post("/api/v1/items/r1/summarize")
     assert response.status_code == 502
 
 

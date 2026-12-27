@@ -5,8 +5,31 @@ import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { RegisterPage } from './pages/RegisterPage'
 
+function SessionBoot({
+  error,
+  onRetry,
+}: {
+  error: string | null
+  onRetry: () => Promise<void>
+}) {
+  return (
+    <div className="page auth-page">
+      {error ? (
+        <p className="error" role="alert">
+          {error}{' '}
+          <button type="button" className="linkish" onClick={() => void onRetry()}>
+            Retry
+          </button>
+        </p>
+      ) : (
+        <p className="muted">Checking your session…</p>
+      )}
+    </div>
+  )
+}
+
 function AppRoutes() {
-  const { user, loading } = useAuth()
+  const { user, loading, bootError, retryBoot } = useAuth()
   const [view, setView] = useState<AuthView>(() => viewFromPath(window.location.pathname))
 
   useEffect(() => {
@@ -16,13 +39,22 @@ function AppRoutes() {
   }, [])
 
   useEffect(() => {
-    if (!loading && user && (view === 'login' || view === 'register')) {
+    if (loading) return
+    if (user && (view === 'login' || view === 'register')) {
       navigate('home')
+      return
+    }
+    if (!user && view === 'home') {
+      navigate('login')
     }
   }, [loading, user, view])
 
-  if (view === 'login') return <LoginPage />
-  if (view === 'register') return <RegisterPage />
+  if (loading) return <SessionBoot error={null} onRetry={retryBoot} />
+  if (bootError && !user) return <SessionBoot error={bootError} onRetry={retryBoot} />
+  if (!user) {
+    if (view === 'register') return <RegisterPage />
+    return <LoginPage />
+  }
   return <HomePage />
 }
 

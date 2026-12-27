@@ -3,9 +3,9 @@ from datetime import datetime, timezone
 import pytest
 
 from app.adapters.llm import DailyTokenBudget, InMemoryTokenLedger, LlmRouter, build_llm_client
-from app.core.settings import Settings
 from app.domain.entities import ChatMessage, ChatReply, LlmUsage
 from app.domain.errors import LlmBudgetExceededError, LlmRateLimitedError
+from tests.conftest import IsolatedSettings
 
 MSG = [ChatMessage(role="user", content="What is RAG?")]
 
@@ -94,11 +94,11 @@ async def test_cap_resets_on_a_new_utc_day_and_zero_disables():
 
 def test_factory_adds_optional_fallbacks_only_when_keys_exist():
     base = dict(use_mock_llm=False, llm_provider="groq", groq_api_key="gsk_x")
-    plain = build_llm_client(Settings(**base, llm_fallback_provider="none"))
+    plain = build_llm_client(IsolatedSettings(**base, llm_fallback_provider="none"))
     assert isinstance(plain, LlmRouter)
     assert plain.chain == ["groq:openai/gpt-oss-20b"]
     full = build_llm_client(
-        Settings(
+        IsolatedSettings(
             **base,
             llm_fallback_provider="none",
             groq_fallback_models="openai/gpt-oss-120b",

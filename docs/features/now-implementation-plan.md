@@ -1,6 +1,6 @@
 # Current slice — implementation plan
 
-**Status:** `planned`  
+**Status:** `in_progress` (slice 1 done; next is slice 2)  
 **Intent:** Ship the selected features one after another. Each slice has its own POA. Do not start a slice until the previous slice’s exit criteria pass.
 
 This plan is the working contract for the next implementation round. Broader V2–V7 ideas that were **not** selected stay later.
@@ -44,6 +44,6 @@ If a slice changes a lasting data contract or security rule, add an ADR in the s
 ## Current baseline (already shipped)
 
 - Register / login / logout / refresh / `GET /api/v1/me` with HttpOnly cookies
-- Public feed, search, summarize, deep-dive, post chat, library chat
+- Feed, search, summarize, deep-dive, post chat and library chat require a signed-in session
 - Chat history in `sessionStorage` only; the client sends the transcript on every ask
 - Ranked raw feed; summary on open; optional meaning search

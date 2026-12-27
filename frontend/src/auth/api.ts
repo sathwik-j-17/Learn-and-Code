@@ -1,5 +1,8 @@
 import { ApiError, request } from '../api/client'
+import { refreshSession } from './refresh'
 import type { AuthUser } from './types'
+
+export { refreshSession }
 
 export interface AuthPolicy {
   password_min_length: number
@@ -7,17 +10,6 @@ export interface AuthPolicy {
 
 function fetchMe(): Promise<AuthUser> {
   return request<AuthUser>('/api/v1/me')
-}
-
-let refreshInFlight: Promise<AuthUser> | null = null
-
-export function refreshSession(): Promise<AuthUser> {
-  if (!refreshInFlight) {
-    refreshInFlight = request<AuthUser>('/api/v1/auth/refresh', { method: 'POST' }).finally(() => {
-      refreshInFlight = null
-    })
-  }
-  return refreshInFlight
 }
 
 export function fetchAuthPolicy(): Promise<AuthPolicy> {

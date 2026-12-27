@@ -30,7 +30,8 @@ uv run uvicorn app.main:app --reload --app-dir .
 - Health: `GET http://localhost:8000/health` (LLM chain, sources, scheduler)
 - OpenAPI: http://localhost:8000/docs
 - Collect now: `POST /api/v1/pipeline/run` (header `X-Pipeline-Token` when `PIPELINE_TOKEN` is set)
-- Feed: `GET /api/v1/feed?section=news|hub` — raw items, no LLM
+- Auth: `POST /api/v1/auth/register|login|refresh|logout` (public). Product routes need the access cookie.
+- Feed: `GET /api/v1/feed?section=news|hub` — raw items, no LLM; `401` without a session
 - Item: `GET /api/v1/items/{id}` — raw item + cached summary (never generates)
 - Summary on open: `POST /api/v1/items/{id}/summarize` — generates once, then cached
 - Chat: `POST /api/v1/items/{id}/chat` with `{"messages":[{"role":"user","content":"..."}]}`
