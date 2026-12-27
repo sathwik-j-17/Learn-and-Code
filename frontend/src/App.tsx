@@ -1,7 +1,30 @@
+import { useEffect, useState } from 'react'
+import { AuthProvider } from './auth/AuthContext'
+import { viewFromPath, type AuthView } from './auth/path'
 import { HomePage } from './pages/HomePage'
+import { LoginPage } from './pages/LoginPage'
+import { RegisterPage } from './pages/RegisterPage'
+
+function AppRoutes() {
+  const [view, setView] = useState<AuthView>(() => viewFromPath(window.location.pathname))
+
+  useEffect(() => {
+    const onPop = () => setView(viewFromPath(window.location.pathname))
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
+  if (view === 'login') return <LoginPage />
+  if (view === 'register') return <RegisterPage />
+  return <HomePage />
+}
 
 function App() {
-  return <HomePage />
+  return (
+    <AuthProvider>
+      <AppRoutes />
+    </AuthProvider>
+  )
 }
 
 export default App

@@ -25,6 +25,16 @@ vi.mock('../api/client', () => ({
   fetchRelatedPapers: vi.fn().mockResolvedValue({ status: 'off', papers: [] }),
 }))
 
+vi.mock('../auth/AuthContext', () => ({
+  useAuth: () => ({
+    user: null,
+    loading: false,
+    login: vi.fn(),
+    register: vi.fn(),
+    logout: vi.fn(),
+  }),
+}))
+
 const { HomePage } = await import('./HomePage')
 
 const item = (id: string, title: string, kind: FeedItem['kind'] = 'paper'): FeedItem => ({

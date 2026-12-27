@@ -138,3 +138,38 @@ class LlmDailyUsageDocument(Document):
             IndexModel([("day", 1)], unique=True),
             IndexModel([("created_at", 1)], expireAfterSeconds=40 * 24 * 3600),
         ]
+
+
+class UserDocument(Document):
+    """Account for V2 Layer-1 auth. Password is Argon2id hash only."""
+
+    email: str
+    password_hash: str
+    display_name: str
+    role: str = "user"
+    disabled: bool = False
+    prefs: dict = Field(default_factory=dict)
+    created_at: datetime
+    updated_at: datetime
+
+    class Settings:
+        name = "users"
+        indexes = [IndexModel([("email", 1)], unique=True)]
+
+
+class RefreshTokenDocument(Document):
+    """Opaque refresh token: cookie value is never stored, only ``token_hash``."""
+
+    user_id: str
+    token_hash: str
+    expires_at: datetime
+    created_at: datetime
+    revoked_at: datetime | None = None
+
+    class Settings:
+        name = "refresh_tokens"
+        indexes = [
+            IndexModel([("token_hash", 1)], unique=True),
+            IndexModel([("expires_at", 1)], expireAfterSeconds=0),
+            "user_id",
+        ]

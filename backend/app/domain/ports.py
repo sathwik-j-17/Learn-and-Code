@@ -12,6 +12,7 @@ from app.domain.entities import (
     RawItemRecord,
 )
 from app.domain.enums import ProcessingStatus
+from app.domain.user import AccessClaims, RefreshToken, User
 
 
 class Collector(Protocol):
@@ -159,4 +160,41 @@ class IngestRunRepository(Protocol):
         ...
 
     async def list_recent(self, limit: int) -> Sequence[IngestRunRecord]:
+        ...
+
+
+class UserRepository(Protocol):
+    async def create(self, user: User) -> User:
+        ...
+
+    async def get(self, user_id: str) -> User | None:
+        ...
+
+    async def find_by_email(self, email: str) -> User | None:
+        ...
+
+
+class RefreshTokenRepository(Protocol):
+    """Opaque refresh tokens: store hash of the cookie value only."""
+
+    async def create(self, token: RefreshToken) -> RefreshToken:
+        ...
+
+    async def get_by_token_hash(self, token_hash: str) -> RefreshToken | None:
+        ...
+
+    async def revoke(self, token_id: str) -> None:
+        ...
+
+    async def revoke_all_for_user(self, user_id: str) -> None:
+        ...
+
+
+class TokenService(Protocol):
+    """Issue and verify short-lived access JWTs."""
+
+    def issue_access_token(self, user_id: str, role: str) -> str:
+        ...
+
+    def verify_access_token(self, token: str) -> AccessClaims | None:
         ...

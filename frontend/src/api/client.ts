@@ -12,12 +12,9 @@ import type {
   WebQuota,
 } from '../types/discovery'
 
-// Dev (`npm run dev`): the API runs separately on :8000. Production build: the API serves
-// this app, so default to same-origin relative URLs. VITE_API_URL overrides both; an
-// explicit empty string also means same-origin. Trailing slashes are dropped.
-const API_URL = (
-  import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? '' : 'http://localhost:8000')
-).replace(/\/+$/, '')
+// Same-origin by default: Vite proxies /api in dev; production API serves the SPA.
+// VITE_API_URL overrides; an explicit empty string also means same-origin.
+const API_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
 
 export class ApiError extends Error {
   status: number
@@ -34,6 +31,7 @@ export class ApiError extends Error {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
+    credentials: 'include',
     headers: {
       Accept: 'application/json',
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
@@ -58,6 +56,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   return response.json() as Promise<T>
 }
+
+export { request }
 
 const FEED_QUERY: Record<FeedFilter, string> = {
   all: 'section=news',

@@ -11,15 +11,25 @@ from app.adapters.persistence.mongo import (
     MongoRawItemRepository,
     MongoTokenLedger,
 )
+from app.adapters.persistence.users import (
+    InMemoryRefreshTokenRepository,
+    InMemoryUserRepository,
+    MongoRefreshTokenRepository,
+    MongoUserRepository,
+)
 
 __all__ = [
     "InMemoryDiscoveryRepository",
     "InMemoryEmbeddingStore",
     "InMemoryIngestRunRepository",
     "InMemoryRawItemRepository",
+    "InMemoryRefreshTokenRepository",
+    "InMemoryUserRepository",
     "MongoDiscoveryRepository",
     "MongoEmbeddingStore",
     "MongoIngestRunRepository",
     "MongoRawItemRepository",
+    "MongoRefreshTokenRepository",
     "MongoTokenLedger",
+    "MongoUserRepository",
 ]
