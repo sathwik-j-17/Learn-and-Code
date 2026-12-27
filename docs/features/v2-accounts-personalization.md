@@ -1,6 +1,6 @@
 # V2 — Accounts, authentication, authorization & personalization
 
-**Status:** `in_progress` (Layer-1 identity: JWT + HttpOnly cookies)  
+**Status:** `in_progress` (Layer-1 identity done. Next selected slices: [mandatory login](./now-01-mandatory-login.md), [bookmarks](./now-03-bookmarks.md), [thumbs](./now-04-thumbs.md))  
 **Depends on:** V1 live feed useful enough to personalize  
 **Unlocks:** V3 push sync, V4 UGC authorship, V5 user-scoped chat
 

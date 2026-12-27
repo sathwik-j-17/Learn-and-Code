@@ -33,6 +33,7 @@ Optional depth: [product overview](../ai_knowledge_radar_project_overview.md), [
 | [Product overview](../ai_knowledge_radar_project_overview.md) | Everyone | Original vision & principles |
 | [Roadmap](./roadmap.md) | Everyone | Versioned delivery plan (V1–V7) |
 | [Feature specs](./features/README.md) | Engineers | Detailed per-version requirements |
+| [Current implementation plan](./features/now-implementation-plan.md) | Engineers | Next slices, in order, with a POA each |
 | [Research findings](../research/v1_research_findings.md) | Backend / product | Competitor & pipeline research |
 
 ## Engineering

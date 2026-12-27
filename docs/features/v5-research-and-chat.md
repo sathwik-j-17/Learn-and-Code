@@ -1,6 +1,6 @@
 # V5 — Research sources, chatbot & “ask about a paper/concept”
 
-**Status:** `planned`  
+**Status:** `in_progress` (library chat + papers in feed exist. Next selected slices: [chat threads](./now-02-user-chat-threads.md), [ask paper](./now-05-ask-paper.md), [ask concept](./now-06-ask-concept.md))  
 **Depends on:** V2 user context; enough discoveries for retrieval to matter  
 **Includes:** original overview “V3 research coverage” + conversational companion foundations
 
