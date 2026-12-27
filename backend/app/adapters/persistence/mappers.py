@@ -106,9 +106,17 @@ def draft_fields(draft: DiscoveryDraft, source_meta: RawItemRecord) -> dict:
     }
 
 
-def _aware(value: datetime) -> datetime:
+def aware_utc(value: datetime) -> datetime:
     """MongoDB hands back naive UTC datetimes; the app compares aware ones."""
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def aware_utc_optional(value: datetime | None) -> datetime | None:
+    return None if value is None else aware_utc(value)
+
+
+def _aware(value: datetime) -> datetime:
+    return aware_utc(value)
 
 
 def run_doc_to_entity(doc: IngestRunDocument) -> IngestRunRecord:

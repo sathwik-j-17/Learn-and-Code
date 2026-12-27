@@ -4,9 +4,8 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from app.adapters.ratelimit import SlidingWindowRateLimiter
-from app.api.deps import CurrentUser
+from app.api.deps import CurrentUser, client_key, get_container
 from app.application.auth import AuthError
-from app.core.container import AppContainer
 from app.domain.user import PublicUser, TokenPair
 
 router = APIRouter(tags=["auth"])
@@ -39,23 +38,12 @@ class UserOut(BaseModel):
         )
 
 
-def _container(request: Request) -> AppContainer:
-    return request.app.state.container
+class AuthPolicyOut(BaseModel):
+    password_min_length: int
 
 
-def _client_key(request: Request) -> str:
-    settings = _container(request).settings
-    if settings.trust_proxy_headers:
-        forwarded = request.headers.get("x-forwarded-for", "")
-        if forwarded:
-            return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
-
-
-def _enforce_auth_limit(limiter: SlidingWindowRateLimiter | None, request: Request) -> None:
-    if limiter is None:
-        return
-    decision = limiter.hit(_client_key(request))
+def _enforce_auth_limit(limiter: SlidingWindowRateLimiter, request: Request) -> None:
+    decision = limiter.hit(client_key(request))
     if not decision.allowed:
         raise HTTPException(
             status_code=429,
@@ -64,11 +52,22 @@ def _enforce_auth_limit(limiter: SlidingWindowRateLimiter | None, request: Reque
         )
 
 
+def _first_header(request: Request, name: str) -> str:
+    value = request.headers.get(name, "")
+    return value.split(",")[0].strip()
+
+
 def _request_origin(request: Request) -> str | None:
+    """Browser origin of this request, using forwarded scheme/host behind a trusted proxy."""
+    settings = get_container(request).settings
     host = request.headers.get("host")
+    scheme = request.url.scheme
+    if settings.trust_proxy_headers:
+        host = _first_header(request, "x-forwarded-host") or host
+        scheme = _first_header(request, "x-forwarded-proto") or scheme
     if not host:
         return None
-    return f"{request.url.scheme}://{host}".rstrip("/")
+    return f"{scheme}://{host}".rstrip("/")
 
 
 def _check_origin(request: Request) -> None:
@@ -77,7 +76,7 @@ def _check_origin(request: Request) -> None:
     if not origin:
         return
     origin = origin.rstrip("/")
-    allowed = _container(request).settings.cors_origin_list
+    allowed = get_container(request).settings.cors_origin_list
     request_origin = _request_origin(request)
     if origin in allowed or (request_origin is not None and origin == request_origin):
         return
@@ -85,7 +84,7 @@ def _check_origin(request: Request) -> None:
 
 
 def _cookie_kwargs(request: Request, max_age: int) -> dict:
-    settings = _container(request).settings
+    settings = get_container(request).settings
     return {
         "httponly": True,
         "secure": settings.session_cookie_secure,
@@ -96,7 +95,7 @@ def _cookie_kwargs(request: Request, max_age: int) -> dict:
 
 
 def _set_auth_cookies(response: Response, request: Request, pair: TokenPair) -> None:
-    settings = _container(request).settings
+    settings = get_container(request).settings
     response.set_cookie(
         key=settings.access_cookie_name,
         value=pair.access_token,
@@ -110,7 +109,7 @@ def _set_auth_cookies(response: Response, request: Request, pair: TokenPair) -> 
 
 
 def _clear_auth_cookies(response: Response, request: Request) -> None:
-    settings = _container(request).settings
+    settings = get_container(request).settings
     for name in (settings.access_cookie_name, settings.refresh_cookie_name):
         response.delete_cookie(
             key=name,
@@ -124,21 +123,24 @@ def _clear_auth_cookies(response: Response, request: Request) -> None:
 def _raise_auth(exc: AuthError) -> None:
     if exc.conflict:
         status = 409
-    elif exc.unauthorized or exc.message in {
-        "Invalid email or password",
-        "Account is disabled",
-        "Invalid refresh token",
-    }:
+    elif exc.unauthorized:
         status = 401
     else:
         status = 400
     raise HTTPException(status_code=status, detail=exc.message) from exc
 
 
+@router.get("/api/v1/auth/policy", response_model=AuthPolicyOut)
+async def auth_policy(request: Request) -> AuthPolicyOut:
+    settings = get_container(request).settings
+    return AuthPolicyOut(password_min_length=settings.auth_password_min_length)
+
+
 @router.post("/api/v1/auth/register", response_model=UserOut)
 async def register(body: RegisterRequest, request: Request, response: Response) -> UserOut:
     _check_origin(request)
-    container = _container(request)
+    container = get_container(request)
+    assert container.auth_limiter is not None
     _enforce_auth_limit(container.auth_limiter, request)
     try:
         user, pair = await container.auth().register(
@@ -153,7 +155,8 @@ async def register(body: RegisterRequest, request: Request, response: Response) 
 @router.post("/api/v1/auth/login", response_model=UserOut)
 async def login(body: LoginRequest, request: Request, response: Response) -> UserOut:
     _check_origin(request)
-    container = _container(request)
+    container = get_container(request)
+    assert container.auth_limiter is not None
     _enforce_auth_limit(container.auth_limiter, request)
     try:
         user, pair = await container.auth().login(body.email, body.password)
@@ -166,13 +169,13 @@ async def login(body: LoginRequest, request: Request, response: Response) -> Use
 @router.post("/api/v1/auth/refresh", response_model=UserOut)
 async def refresh(request: Request, response: Response) -> UserOut:
     _check_origin(request)
-    container = _container(request)
-    _enforce_auth_limit(container.auth_limiter, request)
+    container = get_container(request)
+    assert container.auth_refresh_limiter is not None
+    _enforce_auth_limit(container.auth_refresh_limiter, request)
     raw = request.cookies.get(container.settings.refresh_cookie_name)
     try:
         user, pair = await container.auth().refresh(raw)
     except AuthError as exc:
-        _clear_auth_cookies(response, request)
         _raise_auth(exc)
     _set_auth_cookies(response, request, pair)
     return UserOut.from_public(user)
@@ -181,7 +184,7 @@ async def refresh(request: Request, response: Response) -> UserOut:
 @router.post("/api/v1/auth/logout")
 async def logout(request: Request, response: Response) -> dict[str, bool]:
     _check_origin(request)
-    container = _container(request)
+    container = get_container(request)
     raw = request.cookies.get(container.settings.refresh_cookie_name)
     await container.auth().logout(raw)
     _clear_auth_cookies(response, request)

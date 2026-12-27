@@ -90,6 +90,7 @@ Still enforce max feed size and diversity caps.
 | POST | `/api/v1/auth/login` | public | Access + refresh cookies |
 | POST | `/api/v1/auth/refresh` | refresh cookie | Rotate refresh + new access JWT |
 | POST | `/api/v1/auth/logout` | cookie | Revoke refresh |
+| GET | `/api/v1/auth/policy` | public | Password min length for the register form |
 | GET | `/api/v1/me` | user | Profile (prefs PATCH later) |
 | GET | `/api/v1/feed` | optional | Personalized if authed (later) |
 | GET/POST/DELETE | `/api/v1/me/bookmarks` | user | Bookmarks (later) |

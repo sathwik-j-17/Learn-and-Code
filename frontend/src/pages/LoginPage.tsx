@@ -56,7 +56,11 @@ export function LoginPage() {
               required
             />
           </label>
-          {error ? <p className="error">{error}</p> : null}
+          {error ? (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          ) : null}
           <button type="submit" disabled={busy}>
             {busy ? 'Signing in…' : 'Log in'}
           </button>

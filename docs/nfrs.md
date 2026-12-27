@@ -18,7 +18,7 @@
 - Never commit `.env`.
 - Treat all collected HTML/text as untrusted input.
 - Future: SSRF guards on page fetches (not required while collectors are stubs).
-- V2 Layer-1: Argon2id password hashes; JWT access + rotating refresh in HttpOnly cookies; auth endpoints rate-limited; never return password hashes or raw tokens in JSON.
+- V2 Layer-1: Argon2id password hashes; JWT access + rotating refresh in HttpOnly cookies; auth endpoints rate-limited; production refuses the public JWT default and uses Secure cookies; never return password hashes or raw tokens in JSON.
 
 ## Cost control
 

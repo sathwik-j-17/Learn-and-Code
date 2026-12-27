@@ -22,7 +22,7 @@ function wideScreen(): boolean {
 }
 
 export function HomePage() {
-  const { user, loading: authLoading, logout } = useAuth()
+  const { user, loading: authLoading, logout, bootError, retryBoot } = useAuth()
   const [filter, setFilter] = useState<FeedFilter>('all')
   const [items, setItems] = useState<FeedItem[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -191,6 +191,14 @@ export function HomePage() {
           </button>
           {status ? <span className="status">{status}</span> : null}
         </div>
+      ) : null}
+      {bootError ? (
+        <p className="error" role="alert">
+          {bootError}{' '}
+          <button type="button" className="linkish" onClick={() => void retryBoot()}>
+            Retry
+          </button>
+        </p>
       ) : null}
       {error ? <p className="error">{error}</p> : null}
 

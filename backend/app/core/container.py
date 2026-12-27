@@ -4,7 +4,7 @@ import time
 from dataclasses import dataclass, field
 from uuid import uuid4
 
-from app.adapters.auth import JwtTokenService
+from app.adapters.auth import Argon2PasswordHasher, JwtTokenService, Sha256RefreshTokenCodec
 from app.adapters.collectors import HttpxFetcher, build_collectors
 from app.adapters.collectors.http import HttpFetcher
 from app.adapters.embeddings import GeminiEmbedder
@@ -52,9 +52,11 @@ from app.domain.ports import (
     EmbeddingStore,
     IngestRunRepository,
     LlmClient,
+    PasswordHasher,
     PromptGuard,
     Ranker,
     RawItemRepository,
+    RefreshTokenCodec,
     RefreshTokenRepository,
     TokenService,
     UserRepository,
@@ -97,7 +99,11 @@ class AppContainer:
     users: UserRepository = field(default_factory=InMemoryUserRepository)
     refresh_tokens: RefreshTokenRepository = field(default_factory=InMemoryRefreshTokenRepository)
     token_service: TokenService | None = None
+    password_hasher: PasswordHasher | None = None
+    refresh_codec: RefreshTokenCodec | None = None
     auth_limiter: SlidingWindowRateLimiter | None = None
+    auth_refresh_limiter: SlidingWindowRateLimiter | None = None
+    _auth: AuthService | None = field(default=None, init=False, repr=False)
     _semantic: SemanticSearch | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -127,21 +133,36 @@ class AppContainer:
             self.auth_limiter = SlidingWindowRateLimiter(
                 [(self.settings.auth_rate_limit_per_minute, 60)]
             )
+        if self.auth_refresh_limiter is None:
+            self.auth_refresh_limiter = SlidingWindowRateLimiter(
+                [(self.settings.auth_refresh_rate_limit_per_minute, 60)]
+            )
         if self.token_service is None:
             self.token_service = JwtTokenService(
                 self.settings.jwt_secret,
                 self.settings.jwt_access_ttl_minutes,
             )
+        if self.password_hasher is None:
+            self.password_hasher = Argon2PasswordHasher()
+        if self.refresh_codec is None:
+            self.refresh_codec = Sha256RefreshTokenCodec()
 
     def auth(self) -> AuthService:
-        assert self.token_service is not None
-        return AuthService(
-            users=self.users,
-            refresh_tokens=self.refresh_tokens,
-            tokens=self.token_service,
-            refresh_ttl_days=self.settings.refresh_ttl_days,
-            password_min_length=self.settings.auth_password_min_length,
-        )
+        if self._auth is None:
+            assert self.token_service is not None
+            assert self.password_hasher is not None
+            assert self.refresh_codec is not None
+            self._auth = AuthService(
+                users=self.users,
+                refresh_tokens=self.refresh_tokens,
+                tokens=self.token_service,
+                passwords=self.password_hasher,
+                refresh_codec=self.refresh_codec,
+                refresh_ttl_days=self.settings.refresh_ttl_days,
+                password_min_length=self.settings.auth_password_min_length,
+                refresh_reuse_grace_seconds=self.settings.refresh_reuse_grace_seconds,
+            )
+        return self._auth
 
     def run_ingest(self) -> RunIngest:
         return RunIngest(collectors=self.collectors, raw_items=self.raw_items)

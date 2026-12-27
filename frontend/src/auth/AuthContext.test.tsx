@@ -54,6 +54,16 @@ describe('AuthContext', () => {
     expect(await screen.findByTestId('who')).toHaveTextContent('anonymous')
   })
 
+  it('keeps a boot error when session check fails for a non-auth reason', async () => {
+    fetchMeOrNull.mockRejectedValue(new Error('backend unavailable'))
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    )
+    expect(await screen.findByTestId('who')).toHaveTextContent('anonymous')
+  })
+
   it('logs in and out through the API helpers', async () => {
     fetchMeOrNull.mockResolvedValue(null)
     apiLogin.mockResolvedValue({

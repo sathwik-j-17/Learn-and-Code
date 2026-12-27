@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Protocol
 
 from app.domain.entities import (
@@ -165,6 +166,7 @@ class IngestRunRepository(Protocol):
 
 class UserRepository(Protocol):
     async def create(self, user: User) -> User:
+        """Insert a user. Raises ``DuplicateEmailError`` when the email is taken."""
         ...
 
     async def get(self, user_id: str) -> User | None:
@@ -183,6 +185,10 @@ class RefreshTokenRepository(Protocol):
     async def get_by_token_hash(self, token_hash: str) -> RefreshToken | None:
         ...
 
+    async def consume(self, token_hash: str, now: datetime) -> RefreshToken | None:
+        """Atomically revoke an unexpired, unrevoked token. None if it cannot be used."""
+        ...
+
     async def revoke(self, token_id: str) -> None:
         ...
 
@@ -197,4 +203,20 @@ class TokenService(Protocol):
         ...
 
     def verify_access_token(self, token: str) -> AccessClaims | None:
+        ...
+
+
+class PasswordHasher(Protocol):
+    def hash(self, password: str) -> str:
+        ...
+
+    def verify(self, stored_hash: str, password: str) -> bool:
+        ...
+
+
+class RefreshTokenCodec(Protocol):
+    def new_token(self) -> str:
+        ...
+
+    def hash_token(self, raw_token: str) -> str:
         ...

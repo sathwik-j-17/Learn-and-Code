@@ -1,12 +1,20 @@
 """User and refresh-token persistence (Mongo + in-memory)."""
 
+from datetime import datetime
 from uuid import uuid4
 
 from beanie import PydanticObjectId
+from bson.errors import InvalidId
+from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
 
 from app.adapters.persistence.documents import RefreshTokenDocument, UserDocument
+from app.adapters.persistence.mappers import aware_utc, aware_utc_optional
 from app.domain.entities import utc_now
+from app.domain.errors import DuplicateEmailError
 from app.domain.user import RefreshToken, User, UserRole
+
+_OBJECT_ID_ERRORS = (InvalidId, ValueError, TypeError)
 
 
 def _user_from_doc(doc: UserDocument) -> User:
@@ -18,8 +26,8 @@ def _user_from_doc(doc: UserDocument) -> User:
         role=UserRole(doc.role),
         disabled=doc.disabled,
         prefs=dict(doc.prefs or {}),
-        created_at=doc.created_at,
-        updated_at=doc.updated_at,
+        created_at=aware_utc(doc.created_at),
+        updated_at=aware_utc(doc.updated_at),
     )
 
 
@@ -28,9 +36,20 @@ def _refresh_from_doc(doc: RefreshTokenDocument) -> RefreshToken:
         id=str(doc.id),
         user_id=doc.user_id,
         token_hash=doc.token_hash,
-        expires_at=doc.expires_at,
-        created_at=doc.created_at,
-        revoked_at=doc.revoked_at,
+        expires_at=aware_utc(doc.expires_at),
+        created_at=aware_utc(doc.created_at),
+        revoked_at=aware_utc_optional(doc.revoked_at),
+    )
+
+
+def _refresh_from_raw(doc: dict) -> RefreshToken:
+    return RefreshToken(
+        id=str(doc["_id"]),
+        user_id=doc["user_id"],
+        token_hash=doc["token_hash"],
+        expires_at=aware_utc(doc["expires_at"]),
+        created_at=aware_utc(doc["created_at"]),
+        revoked_at=aware_utc_optional(doc.get("revoked_at")),
     )
 
 
@@ -49,15 +68,18 @@ class MongoUserRepository:
         if user.id:
             try:
                 doc.id = PydanticObjectId(user.id)
-            except Exception:  # noqa: BLE001 - keep generated id when not ObjectId-shaped
+            except _OBJECT_ID_ERRORS:
                 pass
-        await doc.insert()
+        try:
+            await doc.insert()
+        except DuplicateKeyError as exc:
+            raise DuplicateEmailError(user.email) from exc
         return _user_from_doc(doc)
 
     async def get(self, user_id: str) -> User | None:
         try:
             oid = PydanticObjectId(user_id)
-        except Exception:  # noqa: BLE001
+        except _OBJECT_ID_ERRORS:
             return None
         doc = await UserDocument.get(oid)
         return _user_from_doc(doc) if doc else None
@@ -79,7 +101,7 @@ class MongoRefreshTokenRepository:
         if token.id:
             try:
                 doc.id = PydanticObjectId(token.id)
-            except Exception:  # noqa: BLE001
+            except _OBJECT_ID_ERRORS:
                 pass
         await doc.insert()
         return _refresh_from_doc(doc)
@@ -88,10 +110,22 @@ class MongoRefreshTokenRepository:
         doc = await RefreshTokenDocument.find_one(RefreshTokenDocument.token_hash == token_hash)
         return _refresh_from_doc(doc) if doc else None
 
+    async def consume(self, token_hash: str, now: datetime) -> RefreshToken | None:
+        raw = await RefreshTokenDocument.get_pymongo_collection().find_one_and_update(
+            {
+                "token_hash": token_hash,
+                "revoked_at": None,
+                "expires_at": {"$gt": now},
+            },
+            {"$set": {"revoked_at": now}},
+            return_document=ReturnDocument.BEFORE,
+        )
+        return _refresh_from_raw(raw) if raw else None
+
     async def revoke(self, token_id: str) -> None:
         try:
             oid = PydanticObjectId(token_id)
-        except Exception:  # noqa: BLE001
+        except _OBJECT_ID_ERRORS:
             return
         doc = await RefreshTokenDocument.get(oid)
         if doc is None or doc.revoked_at is not None:
@@ -101,12 +135,10 @@ class MongoRefreshTokenRepository:
 
     async def revoke_all_for_user(self, user_id: str) -> None:
         now = utc_now()
-        async for doc in RefreshTokenDocument.find(
-            RefreshTokenDocument.user_id == user_id,
-            RefreshTokenDocument.revoked_at == None,  # noqa: E711
-        ):
-            doc.revoked_at = now
-            await doc.save()
+        await RefreshTokenDocument.get_pymongo_collection().update_many(
+            {"user_id": user_id, "revoked_at": None},
+            {"$set": {"revoked_at": now}},
+        )
 
 
 class InMemoryUserRepository:
@@ -115,6 +147,8 @@ class InMemoryUserRepository:
         self._by_email: dict[str, str] = {}
 
     async def create(self, user: User) -> User:
+        if user.email in self._by_email:
+            raise DuplicateEmailError(user.email)
         user_id = user.id or str(uuid4())
         stored = User(
             id=user_id,
@@ -161,6 +195,17 @@ class InMemoryRefreshTokenRepository:
     async def get_by_token_hash(self, token_hash: str) -> RefreshToken | None:
         token_id = self._by_hash.get(token_hash)
         return self._tokens.get(token_id) if token_id else None
+
+    async def consume(self, token_hash: str, now: datetime) -> RefreshToken | None:
+        token_id = self._by_hash.get(token_hash)
+        token = self._tokens.get(token_id) if token_id else None
+        if token is None or token.revoked_at is not None:
+            return None
+        expires_at = aware_utc(token.expires_at)
+        if expires_at <= aware_utc(now):
+            return None
+        token.revoked_at = aware_utc(now)
+        return token
 
     async def revoke(self, token_id: str) -> None:
         token = self._tokens.get(token_id)

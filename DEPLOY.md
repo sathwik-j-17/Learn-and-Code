@@ -146,7 +146,10 @@ Share the Render URL. No install, no local setup. Expect:
 | `FRONTEND_DIST_DIR` | auto (`frontend/dist`) | Built frontend to serve; the Docker image sets it. No dist = API only |
 | `CORS_ORIGINS` | localhost dev origins | Comma-separated origins. Only needed if the frontend is hosted on a different origin |
 | `PIPELINE_TOKEN` | empty (open) | Protects `POST /api/v1/pipeline/run` and `GET /api/v1/ops/usage`. **Always set in production** |
-| `TRUST_PROXY_HEADERS` | `false` | `true` behind Render's proxy so rate limits use the real client IP |
+| `APP_ENV` | `dev` | `production` on Render. Refuses the public JWT default and requires Secure cookies |
+| `JWT_SECRET` | local placeholder | Long random value. Render generates it. Required in production |
+| `SESSION_COOKIE_SECURE` | `false` | `true` on HTTPS (Render) so auth cookies are Secure |
+| `TRUST_PROXY_HEADERS` | `false` | `true` behind Render's proxy so rate limits and Origin checks use the forwarded client IP / scheme |
 | `USE_MOCK_LLM`, `LLM_PROVIDER`, `LLM_FALLBACK_PROVIDER` | `true`, `mock`, `groq` | LLM selection; first provider with a key wins, the other is the fallback |
 | `VITE_API_URL` | unset | Build-time. Unset in production builds = same-origin API. Only set it to point the UI at a separately hosted API |
 

@@ -12,6 +12,15 @@ def get_container(request: Request) -> AppContainer:
     return request.app.state.container
 
 
+def client_key(request: Request) -> str:
+    settings = get_container(request).settings
+    if settings.trust_proxy_headers:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
 async def get_optional_user(request: Request) -> PublicUser | None:
     container = get_container(request)
     access = request.cookies.get(container.settings.access_cookie_name)

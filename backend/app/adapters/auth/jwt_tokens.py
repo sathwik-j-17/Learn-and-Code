@@ -27,7 +27,12 @@ class JwtTokenService:
 
     def verify_access_token(self, token: str) -> AccessClaims | None:
         try:
-            payload = jwt.decode(token, self._secret, algorithms=[ALGORITHM])
+            payload = jwt.decode(
+                token,
+                self._secret,
+                algorithms=[ALGORITHM],
+                options={"require": ["exp", "sub", "role"]},
+            )
         except jwt.PyJWTError:
             return None
         user_id = payload.get("sub")
