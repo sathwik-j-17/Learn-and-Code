@@ -27,14 +27,14 @@ export function LoginPage() {
   return (
     <div className="page auth-page">
       <header className="topbar">
-        <button type="button" className="brand-link" onClick={() => navigate('home')}>
+        <button type="button" className="brand-link" onClick={() => navigate('login')}>
           <span className="brand">AI Knowledge Radar</span>
         </button>
       </header>
 
       <main className="auth-card">
         <h1>Log in</h1>
-        <p className="muted">Your account syncs bookmarks and prefs later. The feed stays public.</p>
+        <p className="muted">Sign in to read the feed, search, summarize, and chat.</p>
         <form className="auth-form" onSubmit={(e) => void onSubmit(e)}>
           <label>
             Email

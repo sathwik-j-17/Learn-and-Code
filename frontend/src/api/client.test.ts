@@ -97,6 +97,56 @@ describe('API errors', () => {
     })
   })
 
+  it('refreshes once and retries a product 401', async () => {
+    vi.resetModules()
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        headers: new Headers(),
+        text: () => Promise.resolve(JSON.stringify({ detail: 'Not authenticated' })),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            id: '1',
+            email: 'a@b.com',
+            display_name: 'Ada',
+            role: 'user',
+          }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ items: [], count: 0, section: 'news' }),
+      })
+    vi.stubGlobal('fetch', fetchMock)
+    const { fetchFeed } = await import('./client')
+    await expect(fetchFeed('all', 5)).resolves.toMatchObject({ count: 0 })
+    expect(fetchMock.mock.calls.map((call) => String(call[0]))).toEqual([
+      '/api/v1/feed?limit=5&section=news',
+      '/api/v1/auth/refresh',
+      '/api/v1/feed?limit=5&section=news',
+    ])
+  })
+
+  it('does not refresh auth endpoints on 401', async () => {
+    vi.resetModules()
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      headers: new Headers(),
+      text: () => Promise.resolve(JSON.stringify({ detail: 'Invalid email or password' })),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { request } = await import('./client')
+    await expect(
+      request('/api/v1/auth/login', { method: 'POST', body: '{}' }),
+    ).rejects.toMatchObject({ status: 401 })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('exposes the Retry-After header on a 503', async () => {
     vi.resetModules()
     vi.stubGlobal(

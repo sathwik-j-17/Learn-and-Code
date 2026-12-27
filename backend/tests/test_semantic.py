@@ -147,12 +147,12 @@ async def test_query_vectors_are_cached(container: AppContainer, semantic):
     assert embedder.query_calls == 1
 
 
-async def test_search_endpoint_reports_how_a_result_matched(client, container, semantic):
+async def test_search_endpoint_reports_how_a_result_matched(auth_client, container, semantic):
     embedder, store, index = semantic
     await _seed(container)
     await EmbedPending(store, embedder, index).execute()
     container._semantic = SemanticSearch(embedder, index, min_similarity=0.5)
-    body = (await client.get("/api/v1/search", params={"q": "vector database"})).json()
+    body = (await auth_client.get("/api/v1/search", params={"q": "vector database"})).json()
     assert {i["id"]: i["match_via"] for i in body["items"]} == {"c": "both", "a": "meaning"}
 
 

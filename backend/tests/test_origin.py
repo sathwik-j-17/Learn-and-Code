@@ -42,11 +42,11 @@ async def test_scheduled_collection_promotes_a_web_item_into_the_feed(container:
 
 
 async def test_feed_leaves_out_web_items_and_search_labels_them(
-    client: AsyncClient, container: AppContainer
+    auth_client: AsyncClient, container: AppContainer
 ):
     repo = container.raw_items
     await store_item(repo, _item("Zebrafish kernels", "https://a.example/4"), origin="web")
-    feed = (await client.get("/api/v1/feed", params={"limit": 50})).json()
+    feed = (await auth_client.get("/api/v1/feed", params={"limit": 50})).json()
     assert all("Zebrafish" not in i["title"] for i in feed["items"])
-    found = (await client.get("/api/v1/search", params={"q": "zebrafish"})).json()
+    found = (await auth_client.get("/api/v1/search", params={"q": "zebrafish"})).json()
     assert [i["origin"] for i in found["items"]] == ["web"]

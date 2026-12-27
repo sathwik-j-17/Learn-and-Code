@@ -71,8 +71,8 @@ async def test_api_routes_are_not_shadowed(web: AsyncClient):
     assert health.json()["status"] == "ok"
 
     feed = await web.get("/api/v1/feed")
-    assert feed.status_code == 200
-    assert "count" in feed.json()
+    assert feed.status_code == 401
+    assert feed.json() == {"detail": "Not authenticated"}
 
 
 async def test_unknown_api_paths_404_instead_of_spa(web: AsyncClient):

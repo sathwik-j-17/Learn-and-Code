@@ -212,10 +212,10 @@ async def test_invalid_email_rejected(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_feed_still_works_without_cookie(client: AsyncClient):
+async def test_feed_requires_a_session_cookie(client: AsyncClient):
     res = await client.get("/api/v1/feed?limit=5&section=news")
-    assert res.status_code == 200
-    assert "items" in res.json()
+    assert res.status_code == 401
+    assert res.json() == {"detail": "Not authenticated"}
 
 
 @pytest.mark.asyncio

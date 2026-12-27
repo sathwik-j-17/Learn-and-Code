@@ -14,6 +14,7 @@ How it spends tokens:
 - **Feed:** ranked with cheap signals (freshness, source tier, engagement, keyword AI relevance); cards show the source's own text.
 - **Open an item:** one LLM call, cached per item (HF router `google/gemma-3-4b-it`, Groq `openai/gpt-oss-20b` fallback; about $0.0001–0.0002 per summary).
 - **Chat:** grounded in that post's text only, rate-limited per client.
+- **Accounts:** register or log in to use the feed, search, summaries and chat. See [ADR 0004](./docs/adr/0004-product-routes-require-session.md).
 
 ## Deploy (free, no local setup for testers)
 
@@ -57,14 +58,17 @@ uv run uvicorn app.main:app --reload --app-dir .
 
 API docs: http://localhost:8000/docs
 
-Collect from the live sources (no LLM spend), then read the feed:
+Collect from the live sources (no LLM spend), then register and read the feed with the session cookies:
 
 ```bash
 curl -X POST http://localhost:8000/api/v1/pipeline/run      # add -H "X-Pipeline-Token: ..." if PIPELINE_TOKEN is set
-curl "http://localhost:8000/api/v1/feed?section=news"
-curl "http://localhost:8000/api/v1/feed?section=hub"        # trending HF models / datasets / Spaces
-curl -X POST http://localhost:8000/api/v1/items/<id>/summarize
-curl -X POST http://localhost:8000/api/v1/items/<id>/chat -H 'Content-Type: application/json' \
+curl -c cookies.txt -X POST http://localhost:8000/api/v1/auth/register \
+  -H 'Content-Type: application/json' -H 'Origin: http://localhost:8000' \
+  -d '{"email":"you@example.com","password":"long-enough-password","display_name":"You"}'
+curl -b cookies.txt "http://localhost:8000/api/v1/feed?section=news"
+curl -b cookies.txt "http://localhost:8000/api/v1/feed?section=hub"        # trending HF models / datasets / Spaces
+curl -b cookies.txt -X POST http://localhost:8000/api/v1/items/<id>/summarize
+curl -b cookies.txt -X POST http://localhost:8000/api/v1/items/<id>/chat -H 'Content-Type: application/json' \
   -d '{"messages":[{"role":"user","content":"What is new here?"}]}'
 ```
 

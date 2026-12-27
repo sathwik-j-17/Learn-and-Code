@@ -147,13 +147,13 @@ async def test_web_search_reports_a_used_up_allowance_and_keeps_other_sources(
 
 
 async def test_quota_endpoint_shows_used_and_cap_or_nothing(
-    client: AsyncClient, container: AppContainer
+    auth_client: AsyncClient, container: AppContainer
 ):
-    assert (await client.get("/api/v1/search/web/quota")).json() == {"quotas": []}
+    assert (await auth_client.get("/api/v1/search/web/quota")).json() == {"quotas": []}
     allowance = Allowance(InMemoryTokenLedger(), "tavily", 800, "month")
     await allowance.take()
     container.allowances["tavily"] = allowance
-    body = (await client.get("/api/v1/search/web/quota")).json()
+    body = (await auth_client.get("/api/v1/search/web/quota")).json()
     assert body == {"quotas": [{"name": "tavily", "used": 1, "cap": 800, "period": "month"}]}
 
 
@@ -240,11 +240,12 @@ async def test_related_papers_degrade_quietly():
 
 
 async def test_related_endpoint_is_off_without_a_key_and_works_with_one(
-    client: AsyncClient, container: AppContainer
+    auth_client: AsyncClient, container: AppContainer
 ):
     await container.raw_items.save(_paper())
-    assert (await client.get("/api/v1/items/p1/related")).json() == {"status": "off", "papers": []}
+    related = (await auth_client.get("/api/v1/items/p1/related")).json()
+    assert related == {"status": "off", "papers": []}
     container.related_papers = RelatedPapers(_s2([]))
-    body = (await client.get("/api/v1/items/p1/related")).json()
+    body = (await auth_client.get("/api/v1/items/p1/related")).json()
     assert body["status"] == "ok" and body["papers"][0]["citations"] == 321
-    assert (await client.get("/api/v1/items/missing/related")).status_code == 404
+    assert (await auth_client.get("/api/v1/items/missing/related")).status_code == 404

@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,6 +18,22 @@ from app.api.v1.auth import router as auth_router
 from app.api.v1.routes import router
 from app.core.container import AppContainer
 from app.core.settings import Settings
+
+
+class IsolatedSettings(Settings):
+    """Unit-test settings: field defaults plus kwargs. Ignores process env and .env."""
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[Settings],
+        init_settings: Any,
+        env_settings: Any,
+        dotenv_settings: Any,
+        file_secret_settings: Any,
+    ) -> tuple[Any, ...]:
+        del settings_cls, env_settings, dotenv_settings, file_secret_settings
+        return (init_settings,)
 
 
 @pytest.fixture
@@ -69,3 +87,22 @@ async def client(app: FastAPI):
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
+
+
+AUTH_HEADERS = {"Origin": "http://test"}
+
+
+@pytest.fixture
+async def auth_client(client: AsyncClient):
+    """Register a reader and keep the session cookies on the shared test client."""
+    registered = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "reader@example.com",
+            "password": "long-enough-password",
+            "display_name": "Reader",
+        },
+        headers=AUTH_HEADERS,
+    )
+    assert registered.status_code == 200, registered.text
+    yield client

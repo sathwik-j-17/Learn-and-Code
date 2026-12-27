@@ -3,7 +3,7 @@ import hmac
 from fastapi import APIRouter, Header, HTTPException, Query, Request
 
 from app.adapters.ratelimit import SlidingWindowRateLimiter
-from app.api.deps import client_key, get_container
+from app.api.deps import CurrentUser, check_origin, get_container, rate_limit_keys
 from app.api.v1.schemas import (
     ChatMessageIn,
     ChatRequest,
@@ -45,6 +45,7 @@ from app.core.scheduler import next_run_time
 from app.domain.entities import ChatMessage, FeedItem, IngestRunRecord, RankedDiscovery, utc_now
 from app.domain.enums import FeedSection, ItemKind
 from app.domain.errors import LlmBudgetExceededError
+from app.domain.user import PublicUser
 
 router = APIRouter()
 
@@ -58,15 +59,24 @@ def _require_pipeline_token(request: Request, token: str | None) -> None:
         raise HTTPException(status_code=401, detail="Missing or invalid X-Pipeline-Token")
 
 
-def _enforce_limit(limiter: SlidingWindowRateLimiter | None, request: Request, what: str) -> None:
+def _enforce_limit(
+    limiter: SlidingWindowRateLimiter | None,
+    request: Request,
+    what: str,
+    user: PublicUser | None = None,
+) -> None:
     if limiter is None:
         return
-    decision = limiter.hit(client_key(request))
-    if not decision.allowed:
+    retry_after = 0
+    for key in rate_limit_keys(request, user):
+        decision = limiter.hit(key)
+        if not decision.allowed:
+            retry_after = max(retry_after, decision.retry_after_seconds)
+    if retry_after:
         raise HTTPException(
             status_code=429,
-            detail=f"Too many {what} requests. Try again in {decision.retry_after_seconds}s.",
-            headers={"Retry-After": str(decision.retry_after_seconds)},
+            detail=f"Too many {what} requests. Try again in {retry_after}s.",
+            headers={"Retry-After": str(retry_after)},
         )
 
 
@@ -188,6 +198,7 @@ def _run_out(run: IngestRunRecord) -> IngestRunOut:
 @router.get("/api/v1/feed", response_model=FeedResponse)
 async def get_feed(
     request: Request,
+    user: CurrentUser,
     limit: int = Query(default=20, ge=1, le=100),
     section: FeedSection | None = FeedSection.NEWS,
     source_type: str | None = Query(default=None),
@@ -199,6 +210,7 @@ async def get_feed(
 ) -> FeedResponse:
     """Ranked raw items (no LLM). ``section=news`` (default) or ``hub`` (HF Hub radar).
     ``kind`` filters by type across both sections (the web app's type chips)."""
+    del user
     kinds = _parse_kinds(kind)
     if kinds:
         section = None
@@ -232,6 +244,7 @@ def _search_items(container: AppContainer, records: list) -> list[FeedItemOut]:
 @router.get("/api/v1/search", response_model=SearchResponse)
 async def search(
     request: Request,
+    user: CurrentUser,
     q: str = Query(min_length=2, max_length=200),
     limit: int = Query(default=20, ge=1, le=50),
     kind: str | None = Query(
@@ -246,7 +259,7 @@ async def search(
     phrases and "latest" / "best" are honoured), matches parts of names, and orders by
     relevance, freshness and popularity. Never calls an external API or an LLM."""
     container = get_container(request)
-    _enforce_limit(container.search_limiter, request, "search")
+    _enforce_limit(container.search_limiter, request, "search", user)
     kinds = _parse_kinds(kind)
     filters = SearchFilters(
         kinds=frozenset(kinds),
@@ -281,16 +294,17 @@ async def search(
 
 @router.post("/api/v1/search/web", response_model=SearchResponse)
 async def search_web(
-    request: Request, q: str = Query(min_length=2, max_length=200)
+    request: Request, user: CurrentUser, q: str = Query(min_length=2, max_length=200)
 ) -> SearchResponse:
     """"Search the web": fetch fresh results from HF Hub, arXiv, Hacker News and GitHub,
     store them (deduped like collection) and return them. Only runs when the reader asks;
-    rate-limited per IP and cached per query for WEB_SEARCH_CACHE_MINUTES."""
+    rate-limited per IP and user, and cached per query for WEB_SEARCH_CACHE_MINUTES."""
+    check_origin(request)
     container = get_container(request)
     if container.live_search is None:
         raise HTTPException(status_code=503, detail="Web search is not configured here.")
     if not container.live_search.is_cached(q):  # cache hits cost nothing upstream
-        _enforce_limit(container.web_search_limiter, request, "web search")
+        _enforce_limit(container.web_search_limiter, request, "web search", user)
     result = await container.live_search.execute(q)
     items = _search_items(container, result.items)
     return SearchResponse(
@@ -304,9 +318,10 @@ async def search_web(
 
 
 @router.get("/api/v1/search/web/quota", response_model=QuotaResponse)
-async def web_search_quota(request: Request) -> QuotaResponse:
+async def web_search_quota(request: Request, user: CurrentUser) -> QuotaResponse:
     """How much of each metered free-tier web source (Tavily) has been used this period.
     Empty when none is configured, so the page shows nothing."""
+    del user
     container = get_container(request)
     quotas = [
         QuotaOut(name=a.name, used=await a.used(), cap=a.cap, period=a.period)
@@ -316,8 +331,9 @@ async def web_search_quota(request: Request) -> QuotaResponse:
 
 
 @router.get("/api/v1/items/{item_id}", response_model=ItemDetailOut)
-async def get_item(item_id: str, request: Request) -> ItemDetailOut:
+async def get_item(item_id: str, request: Request, user: CurrentUser) -> ItemDetailOut:
     """Raw item plus cached summary if present. Never generates."""
+    del user
     found = await get_container(request).get_item().execute(item_id)
     if found is None:
         raise HTTPException(status_code=404, detail="Item not found")
@@ -329,13 +345,15 @@ async def get_item(item_id: str, request: Request) -> ItemDetailOut:
 
 
 @router.get("/api/v1/items/{item_id}/related", response_model=RelatedPapersResponse)
-async def related_papers(item_id: str, request: Request) -> RelatedPapersResponse:
+async def related_papers(
+    item_id: str, request: Request, user: CurrentUser
+) -> RelatedPapersResponse:
     """Papers related to an arXiv paper item (Semantic Scholar). Status "off" when no key is
     configured, so the page simply shows no box. Never breaks the paper card."""
     container = get_container(request)
     if container.related_papers is None or not container.related_papers.enabled:
         return RelatedPapersResponse(status="off")
-    _enforce_limit(container.search_limiter, request, "related papers")
+    _enforce_limit(container.search_limiter, request, "related papers", user)
     record = await container.raw_items.get(item_id)
     if record is None:
         raise HTTPException(status_code=404, detail="Item not found")
@@ -352,14 +370,15 @@ async def related_papers(item_id: str, request: Request) -> RelatedPapersRespons
 
 
 @router.post("/api/v1/items/{item_id}/summarize", response_model=SummarizeResponse)
-async def summarize_item(item_id: str, request: Request) -> SummarizeResponse:
+async def summarize_item(item_id: str, request: Request, user: CurrentUser) -> SummarizeResponse:
     """Generate the plain-language summary once, cache it, return it."""
+    check_origin(request)
     container = get_container(request)
     found = await container.get_item().execute(item_id)
     if found is None:
         raise HTTPException(status_code=404, detail="Item not found")
     if found[1] is None:  # only cache misses can spend tokens, so only they count
-        _enforce_limit(container.summary_limiter, request, "summary")
+        _enforce_limit(container.summary_limiter, request, "summary", user)
     try:
         outcome = await container.summarize_item().execute(item_id)
     except ItemNotFoundError as exc:
@@ -384,16 +403,17 @@ async def summarize_item(item_id: str, request: Request) -> SummarizeResponse:
 
 
 @router.post("/api/v1/items/{item_id}/deep-dive", response_model=DeepDiveResponse)
-async def deep_dive_item(item_id: str, request: Request) -> DeepDiveResponse:
+async def deep_dive_item(item_id: str, request: Request, user: CurrentUser) -> DeepDiveResponse:
     """Tier 2 of the card: the longer explanation, generated only when asked and cached on
     the summary. The item must be summarised first (409 otherwise)."""
+    check_origin(request)
     container = get_container(request)
     use_case = container.deep_dive_item()
     try:
         done = await use_case.cached(item_id)
         if done is not None:
             return DeepDiveResponse(item_id=item_id, cached=True, deep_dive=done.deep_dive)
-        _enforce_limit(container.summary_limiter, request, "deep dive")
+        _enforce_limit(container.summary_limiter, request, "deep dive", user)
         text, cached = await use_case.execute(item_id)
     except ItemNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Item not found") from exc
@@ -417,28 +437,34 @@ async def deep_dive_item(item_id: str, request: Request) -> DeepDiveResponse:
 
 
 @router.post("/api/v1/items/{item_id}/chat", response_model=ChatResponse)
-async def chat_with_item(item_id: str, body: ChatRequest, request: Request) -> ChatResponse:
+async def chat_with_item(
+    item_id: str, body: ChatRequest, request: Request, user: CurrentUser
+) -> ChatResponse:
     """Ask the post (kept as an alias of POST /api/v1/chat with item_id). Rate-limited."""
-    return await _chat(request, body.messages, item_id)
+    return await _chat(request, user, body.messages, item_id)
 
 
 @router.post("/api/v1/chat", response_model=ChatResponse)
-async def chat(body: StudyChatRequest, request: Request) -> ChatResponse:
+async def chat(body: StudyChatRequest, request: Request, user: CurrentUser) -> ChatResponse:
     """Unified study chat. With item_id: the post chat. Without: the library chat,
     which answers AI / ML / data / programming questions citing the radar's items.
-    Both run the same safety layers and share the per-IP chat limits."""
-    return await _chat(request, body.messages, body.item_id)
+    Both run the same safety layers and share the per-IP and per-user chat limits."""
+    return await _chat(request, user, body.messages, body.item_id)
 
 
 async def _chat(
-    request: Request, body_messages: list[ChatMessageIn], item_id: str | None
+    request: Request,
+    user: PublicUser,
+    body_messages: list[ChatMessageIn],
+    item_id: str | None,
 ) -> ChatResponse:
+    check_origin(request)
     container = get_container(request)
     if body_messages[-1].role != "user":
         raise HTTPException(status_code=422, detail="The last message must be from the user")
     if item_id is not None and await container.raw_items.get(item_id) is None:
         raise HTTPException(status_code=404, detail="Item not found")
-    _enforce_limit(container.chat_limiter, request, "chat")
+    _enforce_limit(container.chat_limiter, request, "chat", user)
     messages = [ChatMessage(role=m.role, content=m.content) for m in body_messages]
     try:
         if item_id is None:
@@ -470,8 +496,11 @@ def _chat_out(outcome: ChatOutcome, item_id: str | None) -> ChatResponse:
 
 
 @router.get("/api/v1/discoveries/{discovery_id}", response_model=DiscoveryOut)
-async def get_discovery(discovery_id: str, request: Request) -> DiscoveryOut:
+async def get_discovery(
+    discovery_id: str, request: Request, user: CurrentUser
+) -> DiscoveryOut:
     """Cached explanation by its own id (kept for backwards compatibility)."""
+    del user
     item = await get_container(request).get_discovery().execute(discovery_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Discovery not found")

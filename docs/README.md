@@ -47,6 +47,8 @@ Optional depth: [product overview](../ai_knowledge_radar_project_overview.md), [
 | [Contributing](./contributing.md) | Engineers | How to propose and ship work |
 | [ADR 0001 — stack](./adr/0001-stack-choices.md) | Engineers | Initial stack decisions |
 | [ADR 0002 — raw feed & lazy summaries](./adr/0002-raw-feed-lazy-summaries.md) | Engineers | No LLM at ingest; summary on open; live sources |
+| [ADR 0003 — JWT cookie auth](./adr/0003-jwt-cookie-auth.md) | Engineers | Access + refresh cookies |
+| [ADR 0004 — product session](./adr/0004-product-routes-require-session.md) | Engineers | Feed, search, summarize and chat require login |
 
 ## Package READMEs
 

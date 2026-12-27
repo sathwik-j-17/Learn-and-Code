@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { setSignedOutHandler } from '../api/client'
 import { fetchMeOrNull, login as apiLogin, logout as apiLogout, register as apiRegister } from './api'
 import type { AuthUser } from './types'
 
@@ -38,6 +39,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false)
     }
+  }, [])
+
+  useEffect(() => {
+    setSignedOutHandler(() => setUser(null))
+    return () => setSignedOutHandler(null)
   }, [])
 
   useEffect(() => {

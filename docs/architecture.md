@@ -86,7 +86,7 @@ Vite + React + TypeScript. Talks only to the public REST API (`/api/v1/*`). Card
 
 ### Auth (V2 Layer-1)
 
-Short-lived JWT access + rotating refresh in HttpOnly cookies; password hashes are Argon2id. See [ADR 0003](./adr/0003-jwt-cookie-auth.md). Public feed/search/summarize/chat stay anonymous. `GET /api/v1/me` requires a valid access JWT.
+Short-lived JWT access + rotating refresh in HttpOnly cookies; password hashes are Argon2id. See [ADR 0003](./adr/0003-jwt-cookie-auth.md) and [ADR 0004](./adr/0004-product-routes-require-session.md). Register, login, refresh, logout and `/health` stay public. Feed, search, summarize, deep-dive, chat and `GET /api/v1/me` require a valid access JWT. The SPA shows login until a session is restored.
 
 ## Related docs
 
@@ -101,3 +101,5 @@ Short-lived JWT access + rotating refresh in HttpOnly cookies; password hashes a
 - [NFRs](./nfrs.md)
 - [ADR 0001 — stack choices](./adr/0001-stack-choices.md)
 - [ADR 0002 — raw feed, lazy summaries, live sources](./adr/0002-raw-feed-lazy-summaries.md)
+- [ADR 0003 — JWT cookie auth](./adr/0003-jwt-cookie-auth.md)
+- [ADR 0004 — product routes require a session](./adr/0004-product-routes-require-session.md)

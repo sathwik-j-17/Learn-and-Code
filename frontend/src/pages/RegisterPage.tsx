@@ -48,7 +48,7 @@ export function RegisterPage() {
   return (
     <div className="page auth-page">
       <header className="topbar">
-        <button type="button" className="brand-link" onClick={() => navigate('home')}>
+        <button type="button" className="brand-link" onClick={() => navigate('login')}>
           <span className="brand">AI Knowledge Radar</span>
         </button>
       </header>

@@ -32,4 +32,12 @@ describe('LoginPage', () => {
     expect(login).toHaveBeenCalledWith('ada@example.com', 'long-enough-password')
     expect(navigate).toHaveBeenCalledWith('home')
   })
+
+  it('asks the visitor to sign in before using the product', () => {
+    render(<LoginPage />)
+    expect(
+      screen.getByText('Sign in to read the feed, search, summarize, and chat.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/feed stays public/i)).toBeNull()
+  })
 })

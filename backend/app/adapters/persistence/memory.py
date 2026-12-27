@@ -148,4 +148,10 @@ class InMemoryIngestRunRepository:
         self._runs.append(run)
 
     async def list_recent(self, limit: int) -> Sequence[IngestRunRecord]:
-        return sorted(self._runs, key=lambda r: r.started_at, reverse=True)[:limit]
+        # started_at can collide within one clock tick; later inserts are newer.
+        newest_first = sorted(
+            enumerate(self._runs),
+            key=lambda pair: (pair[1].started_at, pair[0]),
+            reverse=True,
+        )
+        return [run for _, run in newest_first[:limit]]
