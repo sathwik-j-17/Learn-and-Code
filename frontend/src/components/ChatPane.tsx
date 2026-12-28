@@ -11,8 +11,11 @@ import type { ChatSource, ChatTurn, ChatTurnView } from '../types/discovery'
 interface Props {
   /** The opened post. Without it the pane is the library-wide chat. */
   itemId?: string
-  /** Library thread to open. Null means a new empty chat until the first question. */
+  /** Thread to open. Without it an item pane finds that item's thread, and a library pane
+   * starts a new empty chat until the first question. */
   threadId?: string | null
+  /** Mode used when the first question creates this item's thread. */
+  itemMode?: 'post' | 'paper'
   /** Called when a send creates or resolves the thread, so the panel can refresh history. */
   onThreadReady?: (threadId: string) => void
   /** Suggested first questions, shown only while the conversation is empty. */
@@ -49,6 +52,7 @@ function viewsFrom(turns: ChatTurn[]): ChatTurnView[] {
 export function ChatPane({
   itemId,
   threadId = null,
+  itemMode = 'post',
   onThreadReady,
   starters,
   autoAsk,
@@ -86,7 +90,7 @@ export function ChatPane({
       setNextBefore(null)
       try {
         let id = threadId
-        if (!library && itemId) {
+        if (!id && !library && itemId) {
           const listed = await listChatThreads({ item_id: itemId, limit: 1 })
           id = listed.threads[0]?.id ?? null
         }
@@ -156,7 +160,7 @@ export function ChatPane({
       if (!id) {
         const created = library
           ? await createChatThread({ mode: 'library' })
-          : await createChatThread({ mode: 'post', item_id: itemId })
+          : await createChatThread({ mode: itemMode, item_id: itemId })
         id = created.id
         loadedId.current = id
         setActiveThreadId(id)
@@ -267,7 +271,7 @@ export function ChatPane({
         {turns.length > 0 ? (
           <ol className="chat__log">
             {turns.map((turn, i) => (
-              <li key={turn.seq ?? i} className="chat__turn">
+              <li key={turn.seq ?? `new-${i}`} className="chat__turn">
                 <div className="chat__msg chat__msg--user">{turn.question}</div>
                 {turn.answer ? (
                   <div className="chat__msg chat__msg--assistant">
@@ -323,7 +327,7 @@ export function ChatPane({
 }
 
 /** Paragraphs; a paragraph the model marked as background gets a small label. */
-function AnswerText({ text }: { text: string }) {
+export function AnswerText({ text }: { text: string }) {
   const paragraphs = text.split(/\n{2,}/).filter((p) => p.trim())
   return (
     <>

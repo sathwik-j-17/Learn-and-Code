@@ -86,6 +86,8 @@ class MockLlmClient:
                 model="mock",
                 usage=LlmUsage(provider="mock", model="mock", operation="chat"),
             )
+        if "<concept>" in system_prompt:
+            return self._concept_reply(system_prompt)
         marker = "article" if "<article>" in system_prompt else "sources"
         article = system_prompt.split(f"<{marker}>", 1)[-1].split(f"</{marker}>", 1)[0]
         sentences = [s.strip() for s in article.replace("\n", " ").split(". ") if s.strip()]
@@ -103,6 +105,31 @@ class MockLlmClient:
             )
         else:
             content = f"From the post: {best.rstrip('.')}. (mock reply, no LLM configured)"
+        content += (
+            "\n\n<follow_ups>\n- What are the main trade-offs?\n"
+            "- How would I try this in practice?\n</follow_ups>"
+        )
+        return ChatReply(
+            content=content,
+            model="mock",
+            usage=LlmUsage(provider="mock", model="mock", operation="chat"),
+        )
+
+
+    def _concept_reply(self, system_prompt: str) -> ChatReply:
+        concept = system_prompt.split("<concept>", 1)[1].split("</concept>", 1)[0]
+        sources = system_prompt.rsplit("<sources>", 1)[-1].split("</sources>", 1)[0].strip()
+        if sources.startswith("[1]"):
+            content = (
+                f"{concept} is a topic covered by the radar [1]. "
+                "(mock reply, no LLM configured)\n\n"
+                "General knowledge: a live model would explain why a builder might care."
+            )
+        else:
+            content = (
+                f"General knowledge: a definition of {concept} would go here. "
+                "(mock reply, no LLM configured)"
+            )
         content += (
             "\n\n<follow_ups>\n- What are the main trade-offs?\n"
             "- How would I try this in practice?\n</follow_ups>"

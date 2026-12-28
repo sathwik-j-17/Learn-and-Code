@@ -55,6 +55,23 @@ describe('API base URL', () => {
 describe('feed filters', () => {
   afterEach(() => vi.unstubAllGlobals())
 
+  it('keeps the item id from a failed ask-paper summary', async () => {
+    vi.resetModules()
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail: { message: 'Summary failed.', item_id: 'i1' } }), {
+        status: 502,
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const { askPaper } = await import('./client')
+    await expect(askPaper('1706.03762')).rejects.toMatchObject({
+      status: 502,
+      message: 'Summary failed.',
+      itemId: 'i1',
+    })
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/ask/paper')
+  })
+
   it('lists, saves and removes bookmarks', async () => {
     vi.resetModules()
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) })

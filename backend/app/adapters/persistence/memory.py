@@ -3,7 +3,7 @@ from dataclasses import replace
 
 from app.adapters.persistence.mappers import draft_fields
 from app.domain.entities import DiscoveryDraft, IngestRunRecord, RankedDiscovery, RawItemRecord
-from app.domain.enums import ProcessingStatus
+from app.domain.enums import ItemKind, ProcessingStatus, kind_for
 from app.domain.hashing import canonicalize_url
 from app.domain.text import tokenize
 
@@ -24,6 +24,24 @@ class InMemoryRawItemRepository:
             if item.url == url or (item.canonical_url or canonicalize_url(item.url)) == canonical:
                 return item
         return None
+
+    async def find_by_arxiv_id(self, arxiv_id: str) -> RawItemRecord | None:
+        urls = {
+            canonicalize_url(f"https://arxiv.org/abs/{arxiv_id}"),
+            canonicalize_url(f"https://huggingface.co/papers/{arxiv_id}"),
+        }
+        found = [
+            item
+            for item in self._items.values()
+            if kind_for(item.source_type) == ItemKind.PAPER
+            and (
+                item.extra.get("arxiv_id") == arxiv_id
+                or item.external_id == arxiv_id
+                or (item.canonical_url or canonicalize_url(item.url)) in urls
+            )
+        ]
+        found.sort(key=lambda i: i.origin == "web")
+        return found[0] if found else None
 
     async def save(self, item: RawItemRecord) -> RawItemRecord:
         self._items[item.id] = item

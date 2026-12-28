@@ -1,6 +1,6 @@
 # Slice 6 — Ask this concept
 
-**Status:** `planned`  
+**Status:** `done` ([ADR 0007](../adr/0007-ask-paper-and-concept.md))  
 **Depends on:** [Slice 1](./now-01-mandatory-login.md), [Slice 2](./now-02-user-chat-threads.md)  
 **Plan index:** [now-implementation-plan.md](./now-implementation-plan.md)
 
@@ -88,12 +88,14 @@ Response:
 concept
 definition          # assistant text
 sources[]           # cited radar items
-related[]           # search hits for the UI list (may overlap sources)
+related[]           # search hits as FeedItemOut for the UI list (may overlap sources)
 thread_id
 scope
 ```
 
 Follow-ups use the thread message API from slice 2.
+
+Definitions are not cached. Web-search items (`origin="web"`) are left out of retrieval. Retrieval counts as weak when there are no hits or no hit matched the concept's own words. An unsafe concept returns the chat refusal on a caller-owned thread with `scope=unsafe` and no related items.
 
 ## 7. UI / UX
 
@@ -111,7 +113,7 @@ Follow-ups use the thread message API from slice 2.
 | Retrieval | reuse `LocalSearch` |
 | Safety / finish_answer | reuse `application/chat.py` helpers |
 | HTTP | `api/v1/ask.py` (same router as ask-paper) |
-| UI | `Omnibox`, a small result view, `AskPanel` |
+| UI | `Omnibox`, `ConceptPanel`, `AskPanel` |
 
 Keep orchestration in `application/`, not in the route.
 
@@ -126,11 +128,11 @@ Keep orchestration in `application/`, not in the route.
 
 ## 10. Exit criteria
 
-- [ ] Signed-in user can ask a concept and get a definition plus related items
-- [ ] Thin retrieval is stated, not fabricated as radar coverage
-- [ ] Conversation continues on a saved concept thread
-- [ ] Safety layers run
-- [ ] No new vector store
+- [x] Signed-in user can ask a concept and get a definition plus related items
+- [x] Thin retrieval is stated, not fabricated as radar coverage
+- [x] Conversation continues on a saved concept thread
+- [x] Safety layers run
+- [x] No new vector store
 
 ## 11. Out of scope
 

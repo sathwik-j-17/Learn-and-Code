@@ -89,6 +89,10 @@ export function ThreadList({
                       <span className="muted">
                         {relativeTime(thread.updated_at)}
                         {thread.mode === 'post' ? ` · ${thread.item_title || 'Post'}` : ''}
+                        {thread.mode === 'paper'
+                          ? ` · Paper${thread.item_title ? `: ${thread.item_title}` : ''}`
+                          : ''}
+                        {thread.mode === 'concept' ? ' · Concept' : ''}
                       </span>
                     </button>
                   )}

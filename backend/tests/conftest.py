@@ -18,6 +18,7 @@ from app.adapters.persistence import (
     InMemoryUserRepository,
 )
 from app.adapters.ranking import CompositeRanker
+from app.api.v1.ask import router as ask_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.chat import router as chat_router
 from app.api.v1.me import router as me_router
@@ -88,6 +89,7 @@ def app(container: AppContainer) -> FastAPI:
     )
     application.include_router(router)
     application.include_router(chat_router)
+    application.include_router(ask_router)
     application.include_router(me_router)
     application.include_router(auth_router)
     application.state.container = container

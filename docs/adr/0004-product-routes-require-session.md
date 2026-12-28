@@ -15,7 +15,7 @@ Every reader feature requires a valid `radar_access` cookie. `CurrentUser` is th
 | Surface | Rule |
 |---|---|
 | Register, login, refresh, logout, auth policy, `/health` | Public |
-| Feed, search, item detail, related papers, summarize, deep-dive, chat, discoveries, `/me` | Valid access cookie; otherwise `401` `{ "detail": "Not authenticated" }` |
+| Feed, search, item detail, related papers, summarize, deep-dive, chat, `/api/v1/ask/*`, discoveries, `/me` | Valid access cookie; otherwise `401` `{ "detail": "Not authenticated" }` |
 | Pipeline / ops | `X-Pipeline-Token` when configured; not a user session |
 | Static SPA assets | Public so login can load |
 

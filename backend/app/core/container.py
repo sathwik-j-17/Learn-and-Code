@@ -6,7 +6,8 @@ from uuid import uuid4
 
 from app.adapters.auth import Argon2PasswordHasher, JwtTokenService, Sha256RefreshTokenCodec
 from app.adapters.collectors import HttpxFetcher, build_collectors
-from app.adapters.collectors.http import HttpFetcher
+from app.adapters.collectors.arxiv import ARXIV_GATE, fetch_arxiv_by_id
+from app.adapters.collectors.http import HttpFetcher, RateGate
 from app.adapters.embeddings import GeminiEmbedder
 from app.adapters.fetch import HttpArticleFetcher
 from app.adapters.llm import UsageTracker, build_llm_client
@@ -38,6 +39,8 @@ from app.adapters.related import SemanticScholarClient
 from app.adapters.search import build_live_sources
 from app.adapters.search.live import LiveSource
 from app.adapters.search.tavily import TavilySearch
+from app.application.ask_concept import AskConcept, ConceptChat
+from app.application.ask_paper import AskPaper
 from app.application.auth import AuthService
 from app.application.bookmarks import Bookmarks
 from app.application.chat import ChatWithItem, StudyChat
@@ -105,6 +108,9 @@ class AppContainer:
     # Metered free-tier APIs by name ("tavily"), shown to readers as "used of cap".
     allowances: dict[str, Allowance] = field(default_factory=dict)
     related_papers: RelatedPapers | None = None
+    # The collectors' HTTP client, reused for single arXiv lookups.
+    http: HttpFetcher | None = None
+    arxiv_gate: RateGate = field(default_factory=lambda: ARXIV_GATE)
     ingest_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     ingest_runs: IngestRunRepository = field(default_factory=InMemoryIngestRunRepository)
     prompt_guard: PromptGuard | None = None
@@ -334,7 +340,37 @@ class AppContainer:
             llm=self.llm,
             jobs=self.chat_jobs,
             busy=self.chat_busy,
+            concept_chat=self.concept_chat(),
         )
+
+    def concept_chat(self) -> ConceptChat:
+        return ConceptChat(self.local_search(), self.llm, guard=self.prompt_guard)
+
+    def ask_concept(self) -> AskConcept:
+        return AskConcept(self.concept_chat(), self.chat_threads())
+
+    def ask_paper(self) -> AskPaper:
+        http = self.http
+
+        async def fetch(arxiv_id: str) -> CollectedItem | None:
+            assert http is not None
+            return await fetch_arxiv_by_id(http, arxiv_id, self.arxiv_gate)
+
+        return AskPaper(
+            raw_items=self.raw_items,
+            fetch=fetch if http is not None else None,
+            summarize=self.summarize_item(),
+            threads=self.chat_threads(),
+            locks=self.locks,
+            on_created=self._embed_in_background,
+        )
+
+    def _embed_in_background(self) -> None:
+        if not (self.embedder and self.embedding_store and self.vector_index):
+            return
+        task = asyncio.create_task(self.embed_pending().execute())
+        self.chat_jobs.add(task)
+        task.add_done_callback(self.chat_jobs.discard)
 
     def embed_pending(self) -> EmbedPending:
         assert self.embedder and self.embedding_store and self.vector_index
@@ -435,6 +471,7 @@ def build_container(settings: Settings | None = None) -> AppContainer:
     return AppContainer(
         allowances=allowances,
         related_papers=build_related_papers(cfg, allowances, ledger),
+        http=http,
         embedder=embedder,
         embedding_store=embedding_store,
         vector_index=vector_index,

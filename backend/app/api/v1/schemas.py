@@ -185,6 +185,18 @@ class SummarizeResponse(BaseModel):
     summary: DiscoveryOut
 
 
+class AskPaperIn(BaseModel):
+    query: str = Field(min_length=1, max_length=300)
+
+
+class AskPaperOut(BaseModel):
+    item: FeedItemOut
+    summary: DiscoveryOut
+    thread_id: str
+    created: bool  # true when this request stored a new raw item
+    cached: bool = False  # true when the summary came from the cache
+
+
 class DeepDiveResponse(BaseModel):
     """The on-request "go deeper" text (tier 2). Cached on the summary once written."""
 
@@ -216,6 +228,20 @@ class ChatSourceOut(BaseModel):
     source_name: str
 
 
+class AskConceptIn(BaseModel):
+    # Length 2-80 is checked after trimming, by the use case.
+    concept: str = Field(max_length=500)
+
+
+class AskConceptOut(BaseModel):
+    concept: str
+    definition: str
+    sources: list[ChatSourceOut] = Field(default_factory=list)
+    related: list[FeedItemOut] = Field(default_factory=list)
+    thread_id: str
+    scope: str = "in"
+
+
 class ChatResponse(BaseModel):
     item_id: str | None = None
     reply: ChatMessageIn
@@ -224,7 +250,7 @@ class ChatResponse(BaseModel):
     # 0-3 post-specific questions the reader may ask next (generated with the answer).
     follow_ups: list[str] = Field(default_factory=list)
     scope: str = "in"  # "in" | "out" (off-topic, redirected) | "unsafe" (declined)
-    mode: str = "post"  # "post" | "library"
+    mode: str = "post"  # "post" | "paper" | "library" | "concept"
     sources: list[ChatSourceOut] = Field(default_factory=list)
     thread_id: str | None = None
 
@@ -251,6 +277,7 @@ class ChatThreadOut(BaseModel):
     mode: str
     item_id: str | None = None
     item_title: str = ""
+    concept: str = ""
     title: str = ""
     pinned: bool = False
     created_at: datetime

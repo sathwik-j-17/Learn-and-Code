@@ -195,10 +195,52 @@ a {
 }
 
 .omnibox {
+  position: relative;
   flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.omnibox__row {
   display: flex;
   gap: 8px;
   min-width: 0;
+}
+
+.omnibox__intent {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+  box-shadow: var(--shadow);
+}
+
+.omnibox .omnibox__intent button {
+  flex: none;
+  min-height: 36px;
+  padding: 0.4rem 0.95rem;
+  background: white;
+  color: var(--accent-ink);
+  border: 1px solid var(--accent);
+}
+
+.omnibox__hint {
+  color: var(--muted);
+  font-size: 0.85rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .omnibox input {
@@ -1468,4 +1510,131 @@ mark {
   .chat__followups {
     align-items: stretch;
   }
+}
+/* Ask this concept */
+.concept {
+  margin: 0 0 1rem;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.concept__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.concept__top > div {
+  min-width: 0;
+}
+
+.concept__top h2 {
+  margin: 0.15rem 0 0;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  overflow-wrap: anywhere;
+}
+
+.concept__top .detail__close {
+  flex: none;
+}
+
+.concept__definition p {
+  margin: 0.75rem 0 0;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.concept__sources,
+.concept__related {
+  list-style: none;
+  margin: 0.9rem 0 0;
+  padding: 0;
+}
+
+.concept__sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.concept__sources li {
+  max-width: 100%;
+}
+
+.concept__sources .chat__chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.concept__heading {
+  margin: 1.1rem 0 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.concept__related {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+.concept__related button {
+  width: 100%;
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.concept__related button:hover {
+  border-color: var(--accent);
+  background: white;
+}
+
+.concept__related-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.concept__related-source {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.concept__related-snippet {
+  color: var(--muted);
+  font-size: 0.88rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.concept__continue {
+  margin-top: 1rem;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.6rem 1.1rem;
+  min-height: 44px;
+  background: var(--accent);
+  color: white;
+  font: inherit;
+  cursor: pointer;
 }

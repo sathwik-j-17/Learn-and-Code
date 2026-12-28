@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.v1.ask import router as ask_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.chat import router as chat_router
 from app.api.v1.me import router as me_router
@@ -57,6 +58,7 @@ def create_app() -> FastAPI:
     )
     app.include_router(router)
     app.include_router(chat_router)
+    app.include_router(ask_router)
     app.include_router(me_router)
     app.include_router(auth_router)
     # Registered last so it can never shadow an API route.

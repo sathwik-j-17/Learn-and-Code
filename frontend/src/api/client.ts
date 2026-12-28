@@ -1,4 +1,6 @@
 import type {
+  AskConceptResponse,
+  AskPaperResponse,
   Bookmark,
   BookmarkList,
   ChatMessage,
@@ -28,6 +30,8 @@ export class ApiError extends Error {
   status: number
   /** Seconds the server asked us to wait before retrying (Retry-After), if it sent one. */
   retryAfter?: number
+  /** The stored item a failed request still points at (Ask this paper). */
+  itemId?: string
 
   constructor(status: number, message: string, retryAfter?: number) {
     super(message)
@@ -52,18 +56,23 @@ function isAuthPath(path: string): boolean {
 async function readError(response: Response): Promise<ApiError> {
   const text = await response.text()
   let detail = `Request failed (${response.status})`
+  let itemId: string | undefined
   try {
     const parsed = JSON.parse(text) as { detail?: unknown }
     detail = formatApiDetail(parsed.detail, detail)
+    const raw = parsed.detail as { item_id?: unknown } | null | undefined
+    if (raw && typeof raw === 'object' && typeof raw.item_id === 'string') itemId = raw.item_id
   } catch {
     if (text) detail = text
   }
   const retryHeader = Number(response.headers.get('Retry-After'))
-  return new ApiError(
+  const error = new ApiError(
     response.status,
     detail,
     Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : undefined,
   )
+  if (itemId) error.itemId = itemId
+  return error
 }
 
 async function request<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
@@ -99,6 +108,10 @@ async function request<T>(path: string, init?: RequestInit, retried = false): Pr
 
 function formatApiDetail(detail: unknown, fallback: string): string {
   if (typeof detail === 'string' && detail.trim()) return detail
+  if (detail && typeof detail === 'object' && 'message' in detail) {
+    const message = (detail as { message?: unknown }).message
+    if (typeof message === 'string' && message.trim()) return message
+  }
   if (Array.isArray(detail)) {
     const messages = detail
       .map((item) => {
@@ -204,6 +217,22 @@ export function fetchRelatedPapers(id: string): Promise<RelatedPapersResponse> {
 
 export function fetchItem(id: string): Promise<ItemDetail> {
   return request<ItemDetail>(`/api/v1/items/${encodeURIComponent(id)}`)
+}
+
+/** Open an arXiv paper by id or URL: fetches it if new, summarises it, returns its chat thread. */
+export function askPaper(query: string): Promise<AskPaperResponse> {
+  return request<AskPaperResponse>('/api/v1/ask/paper', {
+    method: 'POST',
+    body: JSON.stringify({ query }),
+  })
+}
+
+/** A short cited definition of a concept, related items and a new concept chat thread. */
+export function askConcept(concept: string): Promise<AskConceptResponse> {
+  return request<AskConceptResponse>('/api/v1/ask/concept', {
+    method: 'POST',
+    body: JSON.stringify({ concept }),
+  })
 }
 
 /** Generates the summary on first open; later calls return the cached one. */

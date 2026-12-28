@@ -86,6 +86,26 @@ describe('ChatsPage', () => {
     expect(await screen.findByText('Answer to What is RAG?')).toBeInTheDocument()
   })
 
+  it('treats a paper thread as an item chat', async () => {
+    const created = await memoryCreateChatThread({ mode: 'paper', item_id: 'p1' })
+    await memorySendChatMessage(created.id, 'What is the method?')
+    window.history.replaceState({}, '', `/chats/${created.id}`)
+    render(<ChatsPage />)
+    expect(await screen.findByRole('button', { name: /Back to this post/ })).toBeInTheDocument()
+    expect(await screen.findByLabelText('Ask about this post')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /What is the method\? Just now · Paper/ })).toBeInTheDocument()
+  })
+
+  it('labels a concept thread and shows it like a library chat', async () => {
+    const created = await memoryCreateChatThread({ mode: 'concept' })
+    await memorySendChatMessage(created.id, 'MCP')
+    window.history.replaceState({}, '', `/chats/${created.id}`)
+    render(<ChatsPage />)
+    expect(await screen.findByText('Concept: MCP')).toBeInTheDocument()
+    expect(screen.getByLabelText('Ask the study assistant')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /MCP Just now · Concept/ })).toBeInTheDocument()
+  })
+
   it('on a phone it shows the list first, then the conversation', async () => {
     const user = userEvent.setup()
     window.matchMedia = ((query: string) => ({

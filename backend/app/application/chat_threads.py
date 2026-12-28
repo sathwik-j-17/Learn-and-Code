@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from app.adapters.persistence.chats import DuplicateItemThreadError, DuplicateTurnError
+from app.application.ask_concept import ConceptChat
 from app.application.chat import (
     ChatOutcome,
     ChatSource,
@@ -26,6 +27,7 @@ from app.application.chat_context import (
 )
 from app.application.dto import ItemNotFoundError
 from app.domain.chat import (
+    ITEM_THREAD_MODES,
     ChatSourceRecord,
     ChatThread,
     ChatThreadMode,
@@ -34,6 +36,7 @@ from app.domain.chat import (
     thread_title,
 )
 from app.domain.entities import ChatMessage, ChatReply, utc_now
+from app.domain.enums import ItemKind, kind_for
 from app.domain.errors import LlmBudgetExceededError
 from app.domain.ports import ChatThreadRepository, ChatTurnRepository, LlmClient, RawItemRepository
 
@@ -49,7 +52,7 @@ class ChatThreadNotFoundError(LookupError):
 
 
 class ChatThreadModeError(ValueError):
-    """This slice only opens library and post threads."""
+    """The requested thread mode cannot be opened this way."""
 
 
 class ChatThreadBusyError(RuntimeError):
@@ -101,7 +104,9 @@ class ChatThreads:
         llm: LlmClient | None = None,
         jobs: set[asyncio.Task] | None = None,
         busy: set[str] | None = None,
+        concept_chat: ConceptChat | None = None,
     ) -> None:
+        self._concept_chat = concept_chat
         self._threads = threads
         self._turns = turns
         self._raw_items = raw_items
@@ -175,20 +180,38 @@ class ChatThreads:
             thread_mode = ChatThreadMode(mode)
         except ValueError as exc:
             raise ChatThreadModeError(mode) from exc
-        if thread_mode not in {ChatThreadMode.LIBRARY, ChatThreadMode.POST}:
-            raise ChatThreadModeError(thread_mode.value)
         if thread_mode is ChatThreadMode.LIBRARY:
             return await self._threads.create(
                 ChatThread(id="", user_id=user_id, mode=ChatThreadMode.LIBRARY)
             )
+        if thread_mode not in ITEM_THREAD_MODES:
+            raise ChatThreadModeError(thread_mode.value)
         if not item_id:
-            raise ChatThreadModeError("post threads need an item_id")
+            raise ChatThreadModeError(f"{thread_mode.value} threads need an item_id")
         raw = await self._raw_items.get(item_id)
         if raw is None:
             raise ItemNotFoundError(item_id)
+        if thread_mode is ChatThreadMode.PAPER and kind_for(raw.source_type) != ItemKind.PAPER:
+            raise ChatThreadModeError("paper threads need a paper item")
         return await self._find_or_create_item(
-            user_id, ChatThreadMode.POST, item_id, item_title=raw.title
+            user_id, thread_mode, item_id, item_title=raw.title
         )
+
+    async def start_concept_thread(
+        self, user_id: str, concept: str, outcome: ChatOutcome
+    ) -> ChatThread:
+        """A new concept thread whose first turn is the concept and its definition."""
+        thread = await self._threads.create(
+            ChatThread(
+                id="",
+                user_id=user_id,
+                mode=ChatThreadMode.CONCEPT,
+                concept=concept,
+                title=thread_title(concept),
+            )
+        )
+        await self._persist_turn(thread, user_id, concept, str(uuid4()), outcome)
+        return await self._threads.get(thread.id, user_id) or thread
 
     async def find_or_create_for_ask(
         self, user_id: str, item_id: str | None
@@ -274,7 +297,7 @@ class ChatThreads:
             (turn.question for turn in reversed(usable_turns(prior))),
             None,
         )
-        if thread.mode is ChatThreadMode.POST:
+        if thread.mode in ITEM_THREAD_MODES:
             if not thread.item_id:
                 raise ItemNotFoundError(thread.item_id)
             outcome = await self._chat_with_item.execute(thread.item_id, history)
@@ -283,6 +306,9 @@ class ChatThreads:
                 history,
                 retrieval_query=library_retrieval_query(question, previous),
             )
+        elif thread.mode is ChatThreadMode.CONCEPT and self._concept_chat is not None:
+            concept = thread.concept or thread.title
+            outcome = await self._concept_chat.follow_up(concept, history, previous)
         else:
             raise ChatThreadModeError(thread.mode.value)
         turn = await self._persist_turn(thread, user_id, question, client_id, outcome)
@@ -303,9 +329,12 @@ class ChatThreads:
         item_id: str,
         item_title: str = "",
     ) -> ChatThread:
-        existing = await self._threads.find_item_thread(user_id, mode.value, item_id)
-        if existing is not None:
-            return existing
+        # One conversation per reader and item: reuse a post or paper thread already there.
+        others = [m for m in ITEM_THREAD_MODES if m is not mode]
+        for candidate in (mode, *others):
+            existing = await self._threads.find_item_thread(user_id, candidate.value, item_id)
+            if existing is not None:
+                return existing
         try:
             return await self._threads.create(
                 ChatThread(

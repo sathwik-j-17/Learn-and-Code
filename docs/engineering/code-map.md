@@ -75,6 +75,30 @@ frontend ChatPane / AskPanel / ChatsPage
 
 Legacy `POST /api/v1/chat` and `POST /api/v1/items/{id}/chat` find-or-create the matching thread and append the last user question.
 
+### Ask this paper
+
+```text
+frontend Omnibox / HomePage
+  → POST /api/v1/ask/paper
+  → api/v1/ask.py
+  → application/ask_paper.AskPaper
+  → application/related.parse_arxiv_query → RawItemRepository.find_by_arxiv_id
+  → adapters/collectors/arxiv.fetch_arxiv_by_id (id_list, ARXIV_GATE) → ingest.store_item
+  → ChatThreads.create_thread(paper) → SummarizeItem
+```
+
+### Ask this concept
+
+```text
+frontend Omnibox / HomePage / ConceptPanel
+  → POST /api/v1/ask/concept
+  → api/v1/ask.py
+  → application/ask_concept.AskConcept
+  → ConceptChat.define: gate_input → LocalSearch → prompts/concept/v1 → finish_answer
+  → ChatThreads.start_concept_thread
+follow-ups: ChatThreads._generate → ConceptChat.follow_up
+```
+
 ### Run pipeline
 
 ```text

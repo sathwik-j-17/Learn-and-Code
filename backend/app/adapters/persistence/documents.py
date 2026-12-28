@@ -33,6 +33,7 @@ class RawItemDocument(Document):
             "url",
             "canonical_url",
             "source_type",
+            "extra.arxiv_id",
             "collected_at",
             "published_at",
             # The collection's one text index (plain MongoDB, works on Atlas M0 and does not

@@ -19,6 +19,16 @@ interface Props {
   /** Changes whenever something asks for the question box to take focus. */
   focusTick: number
   onHide?: () => void
+  /** A known thread for the opened item (Ask this paper returns one). */
+  itemThreadId?: string | null
+  /** Open this concept thread in the library-style pane. A new `id` reopens it. */
+  conceptThread?: ConceptThread | null
+}
+
+export interface ConceptThread {
+  id: number
+  threadId: string
+  concept: string
 }
 
 /** The one assistant. Opened on a post it is mainly about that post (other AI questions are
@@ -32,6 +42,8 @@ export function AskPanel({
   onAutoAskHandled,
   focusTick,
   onHide,
+  itemThreadId = null,
+  conceptThread = null,
 }: Props) {
   const root = useRef<HTMLElement>(null)
   const postScope = item !== null && scope === 'post'
@@ -39,6 +51,24 @@ export function AskPanel({
   const [libraryThreads, setLibraryThreads] = useState<ChatThread[]>([])
   const [libraryReady, setLibraryReady] = useState(false)
   const [libraryPane, setLibraryPane] = useState(0)
+  const [concept, setConcept] = useState<ConceptThread | null>(null)
+  const [openedConcept, setOpenedConcept] = useState<number | null>(null)
+
+  if (conceptThread && openedConcept !== conceptThread.id) {
+    setOpenedConcept(conceptThread.id)
+    setConcept(conceptThread)
+    setLibraryThreadId(conceptThread.threadId)
+    setLibraryPane((n) => n + 1)
+  }
+
+  const onConcept = !postScope && concept !== null && concept.threadId === libraryThreadId
+  // A question from the top box is a new topic, so it does not join a concept thread.
+  const leaveConcept = onConcept && autoAsk !== null
+  if (leaveConcept) {
+    setConcept(null)
+    setLibraryThreadId(null)
+    setLibraryPane((n) => n + 1)
+  }
 
   useEffect(() => {
     if (focusTick > 0) root.current?.querySelector<HTMLInputElement>('.chat__form input')?.focus()
@@ -96,7 +126,7 @@ export function AskPanel({
             </button>
           </div>
         ) : (
-          <span className="ask__scope-label">Across all posts</span>
+          <span className="ask__scope-label">{onConcept ? 'Concept' : 'Across all posts'}</span>
         )}
         {onHide ? (
           <button type="button" className="ask__hide" onClick={onHide}>
@@ -105,6 +135,7 @@ export function AskPanel({
         ) : null}
       </div>
       {postScope ? <p className="ask__context muted">About: {item.title}</p> : null}
+      {onConcept ? <p className="ask__context muted">Concept: {concept.concept}</p> : null}
       {!postScope ? (
         <div className="ask__history">
           <button type="button" onClick={startNewChat}>
@@ -130,14 +161,15 @@ export function AskPanel({
         <ChatPane
           key={postScope ? item.id : `library-${libraryPane}`}
           itemId={postScope ? item.id : undefined}
-          threadId={postScope ? null : libraryThreadId}
+          threadId={postScope ? itemThreadId : libraryThreadId}
+          itemMode={postScope && item.kind === 'paper' ? 'paper' : 'post'}
           onThreadReady={(id) => {
             if (postScope) return
             setLibraryThreadId(id)
             void refreshLibrary(false)
           }}
           starters={postScope ? postStarters() : libraryStarters(items)}
-          autoAsk={autoAsk}
+          autoAsk={leaveConcept ? null : autoAsk}
           onAutoAskHandled={onAutoAskHandled}
           heading={null}
         />

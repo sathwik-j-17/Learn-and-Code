@@ -21,6 +21,9 @@ const setFeedback = vi.fn()
 const clearFeedback = vi.fn()
 const runPipeline = vi.fn()
 const summarizeItem = vi.fn()
+const askPaper = vi.fn()
+const askConcept = vi.fn()
+const fetchItem = vi.fn()
 const sendChatMessage = vi.fn((threadId: string, content: string) =>
   memorySendChatMessage(threadId, content),
 )
@@ -38,6 +41,9 @@ vi.mock('../api/client', () => ({
   clearFeedback: (...a: unknown[]) => clearFeedback(...a),
   runPipeline: (...a: unknown[]) => runPipeline(...a),
   summarizeItem: (...a: unknown[]) => summarizeItem(...a),
+  askPaper: (...a: unknown[]) => askPaper(...a),
+  askConcept: (...a: unknown[]) => askConcept(...a),
+  fetchItem: (...a: unknown[]) => fetchItem(...a),
   listChatThreads: (opts?: { mode?: 'library' | 'post'; item_id?: string; q?: string; limit?: number }) =>
     memoryListChatThreads(opts),
   createChatThread: (body: { mode: 'post' | 'library'; item_id?: string }) =>
@@ -117,6 +123,9 @@ describe('HomePage', () => {
     clearFeedback.mockReset().mockResolvedValue({ ok: true })
     runPipeline.mockReset()
     summarizeItem.mockReset()
+    askPaper.mockReset()
+    askConcept.mockReset()
+    fetchItem.mockReset()
     sendChatMessage.mockClear()
     resetMemoryChatApi()
     setMemoryChatReply((content) => chatReply(`Answer to ${content}`))
@@ -324,6 +333,100 @@ describe('HomePage', () => {
     await user.click(up)
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not save your feedback')
     expect(up).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('Ask this paper opens a paper that was not in the feed and uses its thread', async () => {
+    const user = userEvent.setup()
+    const thread = await memoryCreateChatThread({ mode: 'paper', item_id: 'p9' })
+    askPaper.mockResolvedValue({
+      item: item('p9', 'Attention Is All You Need'),
+      summary,
+      thread_id: thread.id,
+      created: true,
+      cached: false,
+    })
+    render(<HomePage />)
+    await screen.findByText('Paper A')
+    await user.type(screen.getByLabelText('Search posts, models and papers'), '1706.03762')
+    await user.click(screen.getByRole('button', { name: 'Ask this paper' }))
+    await screen.findByRole('complementary', { name: 'Post details and Ask AI' })
+    expect(detail().getByRole('heading', { name: 'Attention Is All You Need' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Summary' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByText('A short summary of the paper.')).toBeInTheDocument()
+    expect(summarizeItem).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('tab', { name: 'Ask AI' }))
+    await user.click(await screen.findByRole('button', { name: 'What is the main takeaway?' }))
+    expect(sendChatMessage).toHaveBeenCalledWith(thread.id, 'What is the main takeaway?')
+  })
+
+  it('opens the raw paper card when only its summary failed', async () => {
+    const user = userEvent.setup()
+    const { ApiError } = await import('../api/client')
+    const err = new ApiError(502, 'Summary generation failed.')
+    err.itemId = 'p8'
+    askPaper.mockRejectedValue(err)
+    fetchItem.mockResolvedValue({ item: item('p8', 'Raw paper'), summary: null })
+    render(<HomePage />)
+    await screen.findByText('Paper A')
+    await user.type(screen.getByLabelText('Search posts, models and papers'), '1706.03762')
+    await user.click(screen.getByRole('button', { name: 'Ask this paper' }))
+    await screen.findByRole('complementary', { name: 'Post details and Ask AI' })
+    expect(detail().getByRole('heading', { name: 'Raw paper' })).toBeInTheDocument()
+    expect(summarizeItem).toHaveBeenCalledWith('p8')
+  })
+
+  it('shows why a paper could not be opened', async () => {
+    const user = userEvent.setup()
+    askPaper.mockRejectedValue(new Error('arXiv has no paper with that id.'))
+    render(<HomePage />)
+    await screen.findByText('Paper A')
+    await user.type(screen.getByLabelText('Search posts, models and papers'), '9999.99999')
+    await user.click(screen.getByRole('button', { name: 'Ask this paper' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('arXiv has no paper with that id.')
+    expect(screen.getByLabelText('Search posts, models and papers')).toHaveValue('9999.99999')
+  })
+
+  it('?post= fetches an item that is not in the feed', async () => {
+    window.history.replaceState({}, '', '/?post=old')
+    fetchItem.mockResolvedValue({ item: item('old', 'Older paper'), summary: null })
+    render(<HomePage />)
+    expect(await screen.findByText(/About: Older paper/)).toBeInTheDocument()
+    expect(fetchItem).toHaveBeenCalledWith('old')
+  })
+
+  it('Ask this concept shows related items and continues on its thread', async () => {
+    const user = userEvent.setup()
+    const thread = await memoryCreateChatThread({ mode: 'concept' })
+    await memorySendChatMessage(thread.id, 'MCP')
+    const related = item('m1', 'MCP servers explained')
+    askConcept.mockResolvedValue({
+      concept: 'MCP',
+      definition: 'MCP connects models to tools [1].',
+      sources: [{ n: 1, item_id: 'm1', title: related.title, url: related.url, source_name: related.source_name }],
+      related: [related],
+      thread_id: thread.id,
+      scope: 'in',
+    })
+    render(<HomePage />)
+    await screen.findByText('Paper A')
+    await user.type(screen.getByLabelText('Search posts, models and papers'), 'MCP')
+    await user.click(screen.getByRole('button', { name: 'Ask this concept' }))
+    const panel = within(await screen.findByRole('region', { name: 'Concept: MCP' }))
+    expect(panel.getByText('MCP connects models to tools [1].')).toBeInTheDocument()
+    expect(panel.getByRole('button', { name: '[1] MCP servers explained' })).toBeInTheDocument()
+
+    await user.click(within(panel.getByRole('list', { name: 'Related items' })).getByRole('button'))
+    expect(detail().getByRole('heading', { name: 'MCP servers explained' })).toBeInTheDocument()
+
+    await user.click(panel.getByRole('button', { name: 'Continue in chat' }))
+    expect(await screen.findByText('Concept: MCP')).toBeInTheDocument()
+    expect(await screen.findByText('Answer to MCP')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Ask the study assistant'), 'Is it secure?')
+    await user.click(screen.getByRole('button', { name: 'Ask' }))
+    expect(sendChatMessage).toHaveBeenCalledWith(thread.id, 'Is it secure?')
+
+    await user.click(panel.getByRole('button', { name: 'Close concept' }))
+    expect(screen.queryByRole('region', { name: 'Concept: MCP' })).toBeNull()
   })
 
   it('shows Refresh sources only to the operator (?operator=1) and remembers it', async () => {
