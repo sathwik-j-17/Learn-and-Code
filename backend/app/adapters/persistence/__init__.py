@@ -1,3 +1,9 @@
+from app.adapters.persistence.chats import (
+    InMemoryChatThreadRepository,
+    InMemoryChatTurnRepository,
+    MongoChatThreadRepository,
+    MongoChatTurnRepository,
+)
 from app.adapters.persistence.memory import (
     InMemoryDiscoveryRepository,
     InMemoryEmbeddingStore,
@@ -19,12 +25,16 @@ from app.adapters.persistence.users import (
 )
 
 __all__ = [
+    "InMemoryChatThreadRepository",
+    "InMemoryChatTurnRepository",
     "InMemoryDiscoveryRepository",
     "InMemoryEmbeddingStore",
     "InMemoryIngestRunRepository",
     "InMemoryRawItemRepository",
     "InMemoryRefreshTokenRepository",
     "InMemoryUserRepository",
+    "MongoChatThreadRepository",
+    "MongoChatTurnRepository",
     "MongoDiscoveryRepository",
     "MongoEmbeddingStore",
     "MongoIngestRunRepository",

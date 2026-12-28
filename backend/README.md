@@ -34,7 +34,7 @@ uv run uvicorn app.main:app --reload --app-dir .
 - Feed: `GET /api/v1/feed?section=news|hub` — raw items, no LLM; `401` without a session
 - Item: `GET /api/v1/items/{id}` — raw item + cached summary (never generates)
 - Summary on open: `POST /api/v1/items/{id}/summarize` — generates once, then cached
-- Chat: `POST /api/v1/items/{id}/chat` with `{"messages":[{"role":"user","content":"..."}]}`
+- Chat threads: `GET/POST/DELETE /api/v1/chat/threads` (`q`, `item_id`, cursor paging), `GET/PATCH/DELETE /api/v1/chat/threads/{id}`, `POST /api/v1/chat/threads/{id}/messages` with `{"content":"...","client_id":"..."}`. Legacy `POST /api/v1/chat` and `POST /api/v1/items/{id}/chat` still append the last user message.
 - LLM usage/cost: `GET /api/v1/ops/usage` (same token)
 
 `USE_MOCK_LLM=true` (default) avoids external LLM calls. For live summaries and chat:

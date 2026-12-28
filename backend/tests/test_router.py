@@ -59,6 +59,18 @@ async def test_rate_limited_provider_is_skipped_until_cooldown_ends():
     assert limited.calls == 2
 
 
+async def test_summary_rate_limit_does_not_cool_down_the_chat_provider():
+    clock = Clock()
+    limited = FakeClient("groq", fail=LlmRateLimitedError("tpm", retry_after=20))
+    router = LlmRouter([limited], clock=clock)
+    with pytest.raises(RuntimeError):
+        await router.chat("sys", MSG, cool_down_on_limit=False)
+    assert router.cooling_down() == []
+    limited.fail = None
+    reply = await router.chat("sys", MSG)
+    assert reply.content == "answer from groq"
+
+
 async def test_all_cooling_down_raises_rate_limited():
     clock = Clock()
     only = FakeClient("groq", fail=LlmRateLimitedError("tpm", retry_after=30))

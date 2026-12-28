@@ -190,6 +190,59 @@ class ChatResponse(BaseModel):
     scope: str = "in"  # "in" | "out" (off-topic, redirected) | "unsafe" (declined)
     mode: str = "post"  # "post" | "library"
     sources: list[ChatSourceOut] = Field(default_factory=list)
+    thread_id: str | None = None
+
+
+class ChatTurnRequest(BaseModel):
+    """The product UI sends only the new user question; history lives on the server."""
+
+    content: str = Field(min_length=1, max_length=2000)
+    client_id: str | None = Field(default=None, max_length=64)
+
+
+class ChatThreadCreate(BaseModel):
+    mode: str = Field(pattern="^(library|post|paper|concept)$")
+    item_id: str | None = Field(default=None, max_length=64)
+
+
+class ChatThreadPatch(BaseModel):
+    title: str | None = Field(default=None, max_length=80)
+    pinned: bool | None = None
+
+
+class ChatThreadOut(BaseModel):
+    id: str
+    mode: str
+    item_id: str | None = None
+    item_title: str = ""
+    title: str = ""
+    pinned: bool = False
+    created_at: datetime
+    updated_at: datetime
+    message_count: int = 0
+    last_seq: int = 0
+
+
+class ChatThreadListOut(BaseModel):
+    threads: list[ChatThreadOut] = Field(default_factory=list)
+    next_cursor: str | None = None
+
+
+class ChatTurnOut(BaseModel):
+    seq: int
+    question: str
+    answer: str
+    sources: list[ChatSourceOut] = Field(default_factory=list)
+    follow_ups: list[str] = Field(default_factory=list)
+    scope: str = "in"
+    model: str = ""
+    created_at: datetime
+
+
+class ChatThreadDetailOut(ChatThreadOut):
+    turns: list[ChatTurnOut] = Field(default_factory=list)
+    has_more: bool = False
+    next_before: int | None = None
 
 
 class SourceRunOut(BaseModel):

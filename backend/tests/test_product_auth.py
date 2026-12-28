@@ -15,6 +15,8 @@ PRODUCT_GETS = [
     "/api/v1/items/missing",
     "/api/v1/items/missing/related",
     "/api/v1/discoveries/missing",
+    "/api/v1/chat/threads",
+    "/api/v1/chat/threads/missing",
 ]
 
 PRODUCT_POSTS = [
@@ -26,6 +28,8 @@ PRODUCT_POSTS = [
         {"messages": [{"role": "user", "content": "What is this?"}]},
     ),
     ("/api/v1/chat", {"messages": [{"role": "user", "content": "What is LoRA?"}]}),
+    ("/api/v1/chat/threads", {"mode": "library"}),
+    ("/api/v1/chat/threads/missing/messages", {"content": "What is LoRA?"}),
 ]
 
 

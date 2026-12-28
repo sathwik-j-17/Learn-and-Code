@@ -80,6 +80,12 @@ class MockLlmClient:
                 usage=LlmUsage(provider="mock", model="mock", operation="deep_dive"),
             )
         question = next((m.content for m in reversed(messages) if m.role == "user"), "")
+        if "running summary of a study chat" in system_prompt:
+            return ChatReply(
+                content=f"Summary: {question[:400]}",
+                model="mock",
+                usage=LlmUsage(provider="mock", model="mock", operation="chat"),
+            )
         marker = "article" if "<article>" in system_prompt else "sources"
         article = system_prompt.split(f"<{marker}>", 1)[-1].split(f"</{marker}>", 1)[0]
         sentences = [s.strip() for s in article.replace("\n", " ").split(". ") if s.strip()]

@@ -26,7 +26,8 @@ _STOPWORDS = frozenset(
     "who when where which does do did can could should would about from by as at into "
     "its their there they you your me my we our not".split()
 )
-MAX_HISTORY_MESSAGES = 8
+# Safety cap only. The thread context builder already budgets the dialogue.
+MAX_HISTORY_MESSAGES = 60
 
 
 def policy_text() -> str:
@@ -368,16 +369,20 @@ class StudyChat:
         self._pool_size = pool_size
         self._top_k = top_k
 
-    async def execute(self, messages: Sequence[ChatMessage]) -> ChatOutcome:
+    async def execute(
+        self,
+        messages: Sequence[ChatMessage],
+        retrieval_query: str | None = None,
+    ) -> ChatOutcome:
         if not messages or messages[-1].role != "user":
             raise ValueError("The last message must be from the user")
         refused = await gate_input(messages[-1].content, self._guard)
         if refused is not None:
             return refused
-        # The previous question helps short follow-ups ("and its license?") find sources.
-        user_turns = [m.content for m in messages if m.role == "user"][-2:]
+        # Follow-ups are joined by the thread service. A new topic searches on its own words.
+        query = retrieval_query or messages[-1].content
         pool = await self._raw_items.list_recent(self._pool_size)
-        picked = retrieve_library(pool, " ".join(user_turns), self._top_k)
+        picked = retrieve_library(pool, query, self._top_k)
         system_prompt = get_prompt("study").render(
             policy=policy_text(), sources=format_sources(picked)
         ).system

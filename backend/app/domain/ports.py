@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
 
+from app.domain.chat import ChatThread, ChatTurnRecord
 from app.domain.entities import (
     ChatMessage,
     ChatReply,
@@ -173,6 +174,100 @@ class UserRepository(Protocol):
         ...
 
     async def find_by_email(self, email: str) -> User | None:
+        ...
+
+
+class ChatThreadRepository(Protocol):
+    """Per-user conversation metadata. Every read and write filters ``user_id``."""
+
+    async def create(self, thread: ChatThread) -> ChatThread:
+        ...
+
+    async def get(self, thread_id: str, user_id: str) -> ChatThread | None:
+        ...
+
+    async def list_for_user(
+        self,
+        user_id: str,
+        *,
+        mode: str | None = None,
+        item_id: str | None = None,
+        thread_ids: Sequence[str] | None = None,
+        hide_empty: bool = True,
+        limit: int = 30,
+        cursor: str | None = None,
+    ) -> tuple[Sequence[ChatThread], str | None]:
+        ...
+
+    async def find_item_thread(
+        self, user_id: str, mode: str, item_id: str
+    ) -> ChatThread | None:
+        ...
+
+    async def record_turn(
+        self,
+        thread_id: str,
+        user_id: str,
+        *,
+        seq: int,
+        title_if_empty: str,
+        updated_at: datetime,
+    ) -> ChatThread | None:
+        """Atomically bump ``last_seq`` and ``updated_at`` after a turn is stored."""
+        ...
+
+    async def patch(
+        self,
+        thread_id: str,
+        user_id: str,
+        *,
+        title: str | None = None,
+        pinned: bool | None = None,
+    ) -> ChatThread | None:
+        ...
+
+    async def save_summary(
+        self, thread_id: str, user_id: str, summary: str, through_seq: int
+    ) -> None:
+        ...
+
+    async def delete(self, thread_id: str, user_id: str) -> bool:
+        ...
+
+    async def delete_all_for_user(self, user_id: str) -> list[str]:
+        """Delete every thread owned by the user. Returns the deleted ids."""
+        ...
+
+
+class ChatTurnRepository(Protocol):
+    """One document per completed turn. Every query filters ``user_id``."""
+
+    async def append(self, turn: ChatTurnRecord) -> ChatTurnRecord:
+        ...
+
+    async def find_by_client_id(
+        self, thread_id: str, user_id: str, client_id: str
+    ) -> ChatTurnRecord | None:
+        ...
+
+    async def list_for_thread(
+        self,
+        thread_id: str,
+        user_id: str,
+        *,
+        before_seq: int | None = None,
+        after_seq: int | None = None,
+        limit: int | None = None,
+    ) -> Sequence[ChatTurnRecord]:
+        ...
+
+    async def search_thread_ids(self, user_id: str, query: str) -> Sequence[str]:
+        ...
+
+    async def delete_for_thread(self, thread_id: str, user_id: str) -> None:
+        ...
+
+    async def delete_for_user(self, user_id: str) -> None:
         ...
 
 

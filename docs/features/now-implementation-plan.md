@@ -1,6 +1,6 @@
 # Current slice — implementation plan
 
-**Status:** `in_progress` (slice 1 done; next is slice 2)  
+**Status:** `in_progress` (slices 1–2 done; next is slice 3 bookmarks)  
 **Intent:** Ship the selected features one after another. Each slice has its own POA. Do not start a slice until the previous slice’s exit criteria pass.
 
 This plan is the working contract for the next implementation round. Broader V2–V7 ideas that were **not** selected stay later.
@@ -23,7 +23,7 @@ Slice 3 and 4 can start after slice 1. Keep the order above unless we explicitly
 - Product use requires a signed-in account. Login and register stay public.
 - Cookie JWT + refresh from [ADR 0003](../adr/0003-jwt-cookie-auth.md) stay the only session mechanism.
 - Chat history lives on the server, keyed by user. The browser tab is not the source of truth.
-- The model sees a short dialogue window plus freshly rebuilt grounding. It does not see the full archive.
+- The model sees a running summary, recent raw turns, and freshly rebuilt grounding. It does not see the full archive.
 - Summaries and deep-dives stay one shared cache per item. Personal data is bookmarks, thumbs, and chat.
 - Ask-paper uses arXiv id / URL. PDF upload stays later.
 - Ask-concept returns a short definition plus related radar items, then continues in a saved thread.
@@ -45,5 +45,5 @@ If a slice changes a lasting data contract or security rule, add an ADR in the s
 
 - Register / login / logout / refresh / `GET /api/v1/me` with HttpOnly cookies
 - Feed, search, summarize, deep-dive, post chat and library chat require a signed-in session
-- Chat history in `sessionStorage` only; the client sends the transcript on every ask
+- Chat history is stored per user in Mongo; the Ask panel sends only the new question
 - Ranked raw feed; summary on open; optional meaning search

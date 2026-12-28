@@ -1,6 +1,6 @@
 # V5 — Research sources, chatbot & “ask about a paper/concept”
 
-**Status:** `in_progress` (library chat + papers in feed exist. Next selected slices: [chat threads](./now-02-user-chat-threads.md), [ask paper](./now-05-ask-paper.md), [ask concept](./now-06-ask-concept.md))  
+**Status:** `in_progress` (library chat, papers in feed, and per-user chat threads exist. Next selected slices: [ask paper](./now-05-ask-paper.md), [ask concept](./now-06-ask-concept.md))  
 **Depends on:** V2 user context; enough discoveries for retrieval to matter  
 **Includes:** original overview “V3 research coverage” + conversational companion foundations
 
@@ -86,10 +86,10 @@ embedding_chunks
   id, source_type, parent_id, text, embedding, metadata
 
 chat_threads
-  id, user_id, mode, created_at
+  id, user_id, mode, title, pinned, summary, created_at
 
-chat_messages
-  id, thread_id, role, content, citations[], created_at
+chat_turns
+  id, thread_id, user_id, seq, question, answer, sources[], created_at
 
 paper_documents (optional)
   id, arxiv_id, title, abstract, parsed_sections?, status

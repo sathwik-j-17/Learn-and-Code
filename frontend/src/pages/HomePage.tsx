@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, fetchFeed, runPipeline } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { navigate } from '../auth/path'
@@ -53,6 +53,19 @@ export function HomePage() {
   useEffect(() => {
     void loadFeed(filter)
   }, [loadFeed, filter])
+
+  const openedPost = useRef(false)
+  useEffect(() => {
+    if (openedPost.current) return
+    const post = new URLSearchParams(window.location.search).get('post')
+    if (!post || items.length === 0) return
+    openedPost.current = true
+    if (items.some((item) => item.id === post)) {
+      setSelectedId(post)
+      setTab('ask')
+      setScope('post')
+    }
+  }, [items])
 
   const search = useSearch(
     (found) => {
@@ -143,6 +156,9 @@ export function HomePage() {
         <div className="topbar__auth" aria-label="Account">
           {user ? (
             <>
+              <button type="button" className="secondary" onClick={() => navigate('chats')}>
+                Chats
+              </button>
               <span className="topbar__user" title={user.email}>
                 {user.display_name}
               </span>

@@ -133,6 +133,53 @@ export interface ChatResponse {
   mode?: 'post' | 'library'
   /** Library mode: the radar items given to the model, cited in the answer as [n]. */
   sources?: ChatSource[]
+  thread_id?: string | null
+}
+
+export type ChatThreadMode = 'library' | 'post' | 'paper' | 'concept'
+
+export interface ChatThread {
+  id: string
+  mode: ChatThreadMode
+  item_id: string | null
+  item_title?: string
+  title: string
+  pinned?: boolean
+  created_at: string
+  updated_at: string
+  message_count: number
+  last_seq?: number
+}
+
+export interface ChatTurn {
+  seq: number
+  question: string
+  answer: string
+  sources?: ChatSource[]
+  follow_ups?: string[]
+  scope?: string
+  model?: string
+  created_at?: string
+}
+
+export interface ChatThreadList {
+  threads: ChatThread[]
+  next_cursor?: string | null
+}
+
+export interface ChatThreadDetail extends ChatThread {
+  turns: ChatTurn[]
+  has_more?: boolean
+  next_before?: number | null
+}
+
+export interface ChatTurnView {
+  seq?: number
+  question: string
+  answer?: string
+  sources?: ChatSource[]
+  followUps?: string[]
+  scope?: string
 }
 
 /** How the server understood a search: shown above the results. */

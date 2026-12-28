@@ -84,7 +84,7 @@ No new collection required.
 
 - New papers become `raw_items` with `source_type=arxiv`, `extra.arxiv_id`, `extra.pdf_url`
 - Summaries land in the existing discovery cache
-- Follow-ups use `chat_threads` / `chat_messages` from slice 2
+- Follow-ups use `chat_threads` / `chat_turns` from slice 2
 
 ## 6. API
 
