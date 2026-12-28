@@ -1,6 +1,6 @@
 # V2 — Accounts, authentication, authorization & personalization
 
-**Status:** `in_progress` (Layer-1 identity done. Product routes require a session — [ADR 0004](../adr/0004-product-routes-require-session.md). Next selected slices: [bookmarks](./now-03-bookmarks.md), [thumbs](./now-04-thumbs.md))  
+**Status:** `in_progress` (Layer-1 identity done. Product routes require a session — [ADR 0004](../adr/0004-product-routes-require-session.md). [Bookmarks](./now-03-bookmarks.md) and [thumbs](./now-04-thumbs.md) are done)  
 **Depends on:** V1 live feed useful enough to personalize  
 **Unlocks:** V3 push sync, V4 UGC authorship, V5 user-scoped chat
 

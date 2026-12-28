@@ -1,9 +1,10 @@
 from collections.abc import Collection, Sequence
 
+from app.adapters.ranking.composite import PersonalRanker
 from app.domain.card import card_tags_for, read_minutes_for, tldr_for
 from app.domain.entities import FeedItem, RankedDiscovery, RawItemRecord
 from app.domain.enums import kind_for, section_for
-from app.domain.ports import DiscoveryRepository, Ranker, RawItemRepository
+from app.domain.ports import DiscoveryRepository, FeedbackRepository, Ranker, RawItemRepository
 from app.domain.text import make_snippet
 
 # How many recent raw items to consider before ranking (keeps the query bounded).
@@ -66,11 +67,16 @@ class ListFeed:
     """Ranked raw items. Never calls an LLM."""
 
     def __init__(
-        self, raw_items: RawItemRepository, ranker: Ranker, max_per_source: int = 0
+        self,
+        raw_items: RawItemRepository,
+        ranker: Ranker,
+        max_per_source: int = 0,
+        feedback: FeedbackRepository | None = None,
     ) -> None:
         self._raw_items = raw_items
         self._ranker = ranker
         self._max_per_source = max_per_source
+        self._feedback = feedback
 
     async def execute(
         self,
@@ -78,6 +84,7 @@ class ListFeed:
         section: str | None = None,
         source_type: str | None = None,
         kinds: Collection[str] | None = None,
+        user_id: str | None = None,
     ) -> Sequence[FeedItem]:
         items = list(await self._raw_items.list_recent(limit=max(limit * 5, FEED_WINDOW)))
         if section:
@@ -86,7 +93,13 @@ class ListFeed:
             items = [i for i in items if kind_for(i.source_type).value in kinds]
         if source_type:
             items = [i for i in items if i.source_type.value == source_type]
-        ranked = diversify(self._ranker.rank(items), limit, self._max_per_source)
+        ranker = self._ranker
+        if user_id and self._feedback is not None and items:
+            # The reader's votes nudge scores before sorting and the per-source caps.
+            votes = await self._feedback.values_for(user_id, [i.id for i in items])
+            if votes:
+                ranker = PersonalRanker(ranker, votes)
+        ranked = diversify(ranker.rank(items), limit, self._max_per_source)
         return [to_feed_item(raw, score) for raw, score in ranked]
 
 

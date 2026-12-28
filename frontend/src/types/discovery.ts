@@ -2,7 +2,9 @@ export type FeedSection = 'news' | 'hub'
 /** What an item is: drives the type chips and (later) the card's type label. */
 export type ItemKind = 'paper' | 'model' | 'repo' | 'news' | 'discussion'
 /** The chips above the feed. "all" is the main feed without the noisy Hub items. */
-export type FeedFilter = 'all' | 'paper' | 'model' | 'repo' | 'news'
+export type TypeFilter = 'all' | 'paper' | 'model' | 'repo' | 'news'
+/** "saved" is the reader's own read-later list, not a type. */
+export type FeedFilter = TypeFilter | 'saved'
 export type SummaryStatus = 'none' | 'ready' | 'failed'
 
 /** A raw feed card: no LLM output, only source text, metadata and a cheap rank score. */
@@ -33,6 +35,30 @@ export interface FeedItem {
   match_via?: '' | 'keyword' | 'meaning' | 'both'
   /** "web" = stored by a web search: findable here, but never part of the home feed. */
   origin?: 'collected' | 'web'
+  /** Private to the signed-in reader. */
+  bookmarked?: boolean
+  feedback?: FeedbackValue
+}
+
+/** 1 thumbs up, -1 thumbs down, 0 no vote. */
+export type FeedbackValue = 1 | -1 | 0
+
+export interface Feedback {
+  item_id: string
+  value: 1 | -1
+  updated_at: string
+}
+
+export interface BookmarkList {
+  items: FeedItem[]
+  count: number
+}
+
+export interface Bookmark {
+  id: string
+  item_id: string
+  created_at: string
+  item: FeedItem
 }
 
 export interface FeedResponse {

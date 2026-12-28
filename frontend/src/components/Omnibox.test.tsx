@@ -64,7 +64,7 @@ describe('Omnibox with results bar', () => {
     await user.click(screen.getByRole('button', { name: 'Search' }))
     expect(searchLocal).toHaveBeenCalledWith('llama', { kind: 'all', sinceDays: null })
     expect(searchWeb).not.toHaveBeenCalled()
-    expect(await screen.findByText(/1 saved post/)).toBeInTheDocument()
+    expect(await screen.findByText(/1 radar post/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Search the web' }))
     expect(searchWeb).toHaveBeenCalledWith('llama')
@@ -158,7 +158,7 @@ describe('search v2 in the results bar', () => {
     await user.type(screen.getByLabelText('Search posts, models and papers'), 'how does RAG work?')
     await user.click(screen.getByRole('button', { name: 'Search' }))
 
-    expect(await screen.findByText(/1 saved post\(s\) match rag/)).toBeInTheDocument()
+    expect(await screen.findByText(/1 radar post\(s\) match rag/)).toBeInTheDocument()
     expect(screen.getByText('Ignored common words: how, does, work')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Ask AI this question' }))
     expect(onAsk).toHaveBeenCalledWith('how does RAG work?')
@@ -172,7 +172,7 @@ describe('search v2 in the results bar', () => {
     render(<Harness onResults={() => {}} onAsk={() => {}} />)
     await user.type(screen.getByLabelText('Search posts, models and papers'), 'rag')
     await user.click(screen.getByRole('button', { name: 'Search' }))
-    await screen.findByText(/1 saved post/)
+    await screen.findByText(/1 radar post/)
     expect(screen.queryByRole('button', { name: 'Ask AI this question' })).toBeNull()
     expect(screen.queryByText(/Ignored common words/)).toBeNull()
   })
@@ -183,7 +183,7 @@ describe('search v2 in the results bar', () => {
     render(<Harness onResults={() => {}} onAsk={() => {}} />)
     await user.type(screen.getByLabelText('Search posts, models and papers'), 'rag')
     await user.click(screen.getByRole('button', { name: 'Search' }))
-    await screen.findByText(/1 saved post/)
+    await screen.findByText(/1 radar post/)
 
     await user.selectOptions(screen.getByRole('combobox'), 'Past week')
     expect(searchLocal).toHaveBeenLastCalledWith('rag', { kind: 'all', sinceDays: 7 })

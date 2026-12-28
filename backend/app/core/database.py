@@ -4,11 +4,13 @@ from beanie import init_beanie
 from pymongo import AsyncMongoClient
 
 from app.adapters.persistence.documents import (
+    BookmarkDocument,
     ChatThreadDocument,
     ChatTurnDocument,
     DiscoveryDocument,
     EmbeddingDocument,
     IngestRunDocument,
+    ItemFeedbackDocument,
     LlmDailyUsageDocument,
     RawItemDocument,
     RefreshTokenDocument,
@@ -50,6 +52,8 @@ async def init_db(settings: Settings) -> AsyncMongoClient:
             RefreshTokenDocument,
             ChatThreadDocument,
             ChatTurnDocument,
+            BookmarkDocument,
+            ItemFeedbackDocument,
         ],
     )
     logger.info("MongoDB initialized db=%s", settings.mongodb_db)

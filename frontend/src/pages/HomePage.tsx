@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ApiError, fetchFeed, runPipeline } from '../api/client'
+import { ApiError, fetchBookmarks, fetchFeed, runPipeline } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { navigate } from '../auth/path'
 import { AskLauncher } from '../components/AskLauncher'
@@ -10,6 +10,7 @@ import { Feed } from '../components/Feed'
 import { FilterChips } from '../components/FilterChips'
 import { Omnibox } from '../components/Omnibox'
 import { ResultsBar } from '../components/ResultsBar'
+import { useItemActions } from '../hooks/useItemActions'
 import { useSearch } from '../hooks/useSearch'
 import { isOperator } from '../operator'
 import type { FeedFilter, FeedItem } from '../types/discovery'
@@ -37,16 +38,31 @@ export function HomePage() {
   const [status, setStatus] = useState<string | null>(null)
   const [operator] = useState(isOperator)
 
+  // Bumped for every new list, so a slow earlier response cannot replace a later one.
+  const view = useRef(0)
+  const settleActions = useRef<() => Promise<void>>(async () => undefined)
+  const pendingOverlay = useRef<(list: FeedItem[]) => FeedItem[]>((list) => list)
+  const [loadFailed, setLoadFailed] = useState(false)
+
   const loadFeed = useCallback(async (which: FeedFilter) => {
+    view.current += 1
+    const mine = view.current
     setLoading(true)
     setError(null)
+    setLoadFailed(false)
     try {
-      const feed = await fetchFeed(which)
-      setItems(feed.items)
+      await settleActions.current()
+      if (mine !== view.current) return
+      const feed = which === 'saved' ? await fetchBookmarks() : await fetchFeed(which)
+      if (mine !== view.current) return
+      setItems(pendingOverlay.current(feed.items))
     } catch (err) {
+      if (mine !== view.current) return
       setError(err instanceof Error ? err.message : 'Failed to load feed')
+      setLoadFailed(true)
+      if (which === 'saved') setItems([])
     } finally {
-      setLoading(false)
+      if (mine === view.current) setLoading(false)
     }
   }, [])
 
@@ -69,11 +85,36 @@ export function HomePage() {
 
   const search = useSearch(
     (found) => {
-      setItems(found)
+      view.current += 1
+      setLoading(false)
+      setLoadFailed(false)
+      setItems(pendingOverlay.current(found))
       setSelectedId(null)
     },
     () => void loadFeed(filter),
   )
+
+  const searching = search.active !== null || search.error !== null
+  const onSavedView = filter === 'saved' && search.active === null
+  const itemActions = useItemActions({ items, setItems, view, onSavedView, selectedId, setSelectedId })
+  useEffect(() => {
+    settleActions.current = itemActions.settle
+    pendingOverlay.current = itemActions.withPending
+  }, [itemActions.settle, itemActions.withPending])
+
+  function changeFilter(next: FeedFilter) {
+    setSelectedId(null)
+    if (searching && next !== 'saved') {
+      search.setKind(next)
+      return
+    }
+    if (searching || search.busy) search.reset()
+    if (next === filter) {
+      if (searching) void loadFeed(next)
+      return
+    }
+    setFilter(next)
+  }
 
   const selected = useMemo(
     () => items.find((item) => item.id === selectedId) ?? null,
@@ -143,7 +184,6 @@ export function HomePage() {
   }
 
   const showInspector = selected !== null || askOpen
-  const searching = search.active !== null || search.error !== null
 
   return (
     <div className="page">
@@ -178,11 +218,7 @@ export function HomePage() {
 
       <FilterChips
         value={searching ? search.kind : filter}
-        onChange={(next) => {
-          if (searching) search.setKind(next)
-          else setFilter(next)
-          setSelectedId(null)
-        }}
+        onChange={changeFilter}
       />
       {searching ? <ResultsBar search={search} onAsk={openAsk} /> : null}
 
@@ -215,14 +251,16 @@ export function HomePage() {
 
       <main className={`layout ${showInspector ? '' : 'layout--single'}`}>
         <section className="layout__feed">
-          {loading ? <p className="muted">Loading feed…</p> : null}
-          {!loading ? (
+          {loading ? <p className="muted">{onSavedView ? 'Loading saved items…' : 'Loading feed…'}</p> : null}
+          {!loading && !(onSavedView && loadFailed) ? (
             <Feed
               items={items}
               selectedId={selectedId}
               onSelect={(id) => openItem(id)}
               onAsk={(id) => openItem(id, 'ask')}
               highlight={searching ? search.highlights : undefined}
+              actions={itemActions.actions}
+              saved={onSavedView}
             />
           ) : null}
         </section>
@@ -280,6 +318,7 @@ export function HomePage() {
                       setFocusTick((n) => n + 1)
                     }}
                     onSummaryReady={markSummaryReady}
+                    actions={itemActions.actions}
                   />
                 </div>
               ) : null}
@@ -299,6 +338,15 @@ export function HomePage() {
           </>
         ) : null}
       </main>
+
+      {itemActions.error ? (
+        <div className="toast" role="alert">
+          <span>{itemActions.error}</span>
+          <button type="button" className="linkish" onClick={itemActions.dismissError}>
+            Dismiss
+          </button>
+        </div>
+      ) : null}
 
       {!askOpen && !selected ? <AskLauncher onOpen={() => openAsk()} /> : null}
     </div>

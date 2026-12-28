@@ -13,6 +13,12 @@ import {
 import type { Discovery, FeedItem } from '../types/discovery'
 
 const fetchFeed = vi.fn()
+const fetchBookmarks = vi.fn()
+const saveBookmark = vi.fn()
+const removeBookmark = vi.fn()
+const searchLocal = vi.fn()
+const setFeedback = vi.fn()
+const clearFeedback = vi.fn()
 const runPipeline = vi.fn()
 const summarizeItem = vi.fn()
 const sendChatMessage = vi.fn((threadId: string, content: string) =>
@@ -25,6 +31,11 @@ vi.mock('../api/client', () => ({
     status = 0
   },
   fetchFeed: (...a: unknown[]) => fetchFeed(...a),
+  fetchBookmarks: (...a: unknown[]) => fetchBookmarks(...a),
+  saveBookmark: (...a: unknown[]) => saveBookmark(...a),
+  removeBookmark: (...a: unknown[]) => removeBookmark(...a),
+  setFeedback: (...a: unknown[]) => setFeedback(...a),
+  clearFeedback: (...a: unknown[]) => clearFeedback(...a),
   runPipeline: (...a: unknown[]) => runPipeline(...a),
   summarizeItem: (...a: unknown[]) => summarizeItem(...a),
   listChatThreads: (opts?: { mode?: 'library' | 'post'; item_id?: string; q?: string; limit?: number }) =>
@@ -34,7 +45,7 @@ vi.mock('../api/client', () => ({
   getChatThread: (id: string) => memoryGetChatThread(id),
   sendChatMessage: (threadId: string, content: string) => sendChatMessage(threadId, content),
   deleteChatThread: (id: string) => memoryDeleteChatThread(id),
-  searchLocal: vi.fn(),
+  searchLocal: (...a: unknown[]) => searchLocal(...a),
   searchWeb: vi.fn(),
   fetchWebQuota: vi.fn().mockResolvedValue({ quotas: [] }),
   fetchRelatedPapers: vi.fn().mockResolvedValue({ status: 'off', papers: [] }),
@@ -78,7 +89,12 @@ const item = (id: string, title: string, kind: FeedItem['kind'] = 'paper'): Feed
   tldr: '',
   read_minutes: 1,
   card_tags: [],
+  bookmarked: false,
+  feedback: 0,
 })
+
+const card = (title: string) => within(screen.getByRole('button', { name: title }))
+const detail = () => within(screen.getByRole('complementary', { name: 'Post details and Ask AI' }))
 
 const summary = { id: 's1', summary_30s: 'A short summary of the paper.', category: 'Research', deep_dive: 'd', uncertainty_notes: '', model: 'm', kind: 'paper', key_points: ['One'], use_it_if: '', facts: {}, level: '', tags: [] } as unknown as Discovery
 
@@ -93,6 +109,12 @@ const chatReply = (content: string) => ({
 describe('HomePage', () => {
   beforeEach(() => {
     fetchFeed.mockReset()
+    fetchBookmarks.mockReset().mockResolvedValue({ items: [], count: 0 })
+    saveBookmark.mockReset().mockResolvedValue({})
+    removeBookmark.mockReset().mockResolvedValue({ ok: true })
+    searchLocal.mockReset()
+    setFeedback.mockReset().mockResolvedValue({})
+    clearFeedback.mockReset().mockResolvedValue({ ok: true })
     runPipeline.mockReset()
     summarizeItem.mockReset()
     sendChatMessage.mockClear()
@@ -192,6 +214,116 @@ describe('HomePage', () => {
     expect(await screen.findByText('Ada')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Log out' }))
     expect(logout).toHaveBeenCalled()
+  })
+
+  it('saves from the card and keeps the detail pane in sync', async () => {
+    const user = userEvent.setup()
+    render(<HomePage />)
+    await screen.findByText('Paper A')
+    await user.click(card('Paper A').getByRole('button', { name: 'Save' }))
+    expect(saveBookmark).toHaveBeenCalledWith('a')
+    expect(screen.queryByRole('tab', { name: 'Summary' })).toBeNull()
+
+    await user.click(screen.getByText('Paper A'))
+    const inDetail = detail().getByRole('button', { name: 'Save' })
+    expect(inDetail).toHaveAttribute('aria-pressed', 'true')
+    await user.click(inDetail)
+    expect(removeBookmark).toHaveBeenCalledWith('a')
+    expect(card('Paper A').getByRole('button', { name: 'Save' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('ignores a second click while saving and reverts when saving fails', async () => {
+    let fail: (err: Error) => void = () => undefined
+    saveBookmark.mockReturnValue(new Promise((_, reject) => (fail = reject)))
+    const user = userEvent.setup()
+    render(<HomePage />)
+    await screen.findByText('Paper A')
+    const save = card('Paper A').getByRole('button', { name: 'Save' })
+    await user.click(save)
+    await user.click(save)
+    expect(save).toHaveAttribute('aria-pressed', 'true')
+    expect(saveBookmark).toHaveBeenCalledTimes(1)
+    expect(removeBookmark).not.toHaveBeenCalled()
+    fail(new Error('down'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save that post')
+    expect(save).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('lists saved items under the Saved chip and removes them on unsave', async () => {
+    const saved = { ...item('c', 'Saved C'), bookmarked: true }
+    fetchBookmarks.mockResolvedValue({ items: [saved], count: 1 })
+    const user = userEvent.setup()
+    render(<HomePage />)
+    await screen.findByText('Paper A')
+    await user.click(screen.getByRole('button', { name: 'Saved' }))
+    expect(await screen.findByText('Saved C')).toBeInTheDocument()
+    expect(screen.queryByText('Paper A')).toBeNull()
+
+    removeBookmark.mockRejectedValueOnce(new Error('down'))
+    await user.click(screen.getByText('Saved C'))
+    await user.click(detail().getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not remove that from Saved')
+    expect(card('Saved C').getByRole('button', { name: 'Save' })).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(detail().getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('No saved items yet.')).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Summary' })).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Papers' }))
+    expect(fetchFeed).toHaveBeenLastCalledWith('paper')
+  })
+
+  it('leaves search when Saved is picked', async () => {
+    searchLocal.mockResolvedValue({ query: 'rag', items: [item('s', 'Search S')], count: 1, mode: 'local', cached: false, sources: [] })
+    const user = userEvent.setup()
+    render(<HomePage />)
+    await screen.findByText('Paper A')
+    await user.click(screen.getByRole('button', { name: 'Saved' }))
+    await screen.findByText('No saved items yet.')
+    await user.type(screen.getByLabelText('Search posts, models and papers'), 'rag{Enter}')
+    await screen.findByText('Search S')
+    await user.click(screen.getByRole('button', { name: 'Saved' }))
+    expect(await screen.findByText('No saved items yet.')).toBeInTheDocument()
+    expect(fetchBookmarks).toHaveBeenCalledTimes(2)
+    expect(searchLocal).toHaveBeenCalledTimes(1)
+  })
+
+  it('sets, switches and clears thumbs without reordering the feed', async () => {
+    const user = userEvent.setup()
+    render(<HomePage />)
+    await screen.findByText('Paper A')
+    const up = card('Paper B').getByRole('button', { name: 'Thumbs up' })
+    const down = card('Paper B').getByRole('button', { name: 'Thumbs down' })
+
+    await user.click(up)
+    expect(setFeedback).toHaveBeenLastCalledWith('b', 1)
+    expect(up).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(screen.getByText('Paper B'))
+    expect(detail().getByRole('button', { name: 'Thumbs up' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(detail().getByRole('button', { name: 'Thumbs down' }))
+    expect(setFeedback).toHaveBeenLastCalledWith('b', -1)
+    expect(up).toHaveAttribute('aria-pressed', 'false')
+    expect(down).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(down)
+    expect(clearFeedback).toHaveBeenCalledWith('b')
+    expect(down).toHaveAttribute('aria-pressed', 'false')
+
+    const titles = [...document.querySelectorAll('.card__title')].map((t) => t.textContent)
+    expect(titles).toEqual(['Paper A', 'Paper B'])
+    expect(fetchFeed).toHaveBeenCalledTimes(1)
+  })
+
+  it('reverts a vote the server refuses', async () => {
+    setFeedback.mockRejectedValue(new Error('down'))
+    const user = userEvent.setup()
+    render(<HomePage />)
+    await screen.findByText('Paper A')
+    const up = card('Paper A').getByRole('button', { name: 'Thumbs up' })
+    await user.click(up)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save your feedback')
+    expect(up).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('shows Refresh sources only to the operator (?operator=1) and remembers it', async () => {

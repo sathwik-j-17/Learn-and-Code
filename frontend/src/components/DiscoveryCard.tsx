@@ -1,5 +1,6 @@
 import type { FeedItem } from '../types/discovery'
 import { Highlight } from './Highlight'
+import { ItemActions, type ItemActionHandlers } from './ItemActions'
 import { formatMetrics, kindLabel, relativeTime } from './format'
 
 interface Props {
@@ -10,10 +11,11 @@ interface Props {
   onAsk?: (id: string) => void
   /** Search words to mark in the title and TL;DR. */
   highlight?: string[]
+  actions?: ItemActionHandlers
 }
 
 /** Feed card: type, source, TL;DR and tags from rules (no AI call), cheap metadata. */
-export function DiscoveryCard({ item, selected, onSelect, onAsk, highlight }: Props) {
+export function DiscoveryCard({ item, selected, onSelect, onAsk, highlight, actions }: Props) {
   const metrics = formatMetrics(item)
   const when = relativeTime(item.published_at ?? item.collected_at)
   return (
@@ -21,6 +23,8 @@ export function DiscoveryCard({ item, selected, onSelect, onAsk, highlight }: Pr
       className={`card ${selected ? 'card--selected' : ''}`}
       onClick={() => onSelect(item.id)}
       onKeyDown={(event) => {
+        // Keys pressed on a button inside the card belong to that button.
+        if (event.target !== event.currentTarget) return
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
           onSelect(item.id)
@@ -30,22 +34,25 @@ export function DiscoveryCard({ item, selected, onSelect, onAsk, highlight }: Pr
       aria-label={item.title}
       tabIndex={0}
     >
-      <header className="card__meta">
-        <span className={`card__kind card__kind--${item.kind}`}>{kindLabel(item.kind)}</span>
-        <span className="card__category">{item.source_name}</span>
-        {when ? <span className="card__source">{when}</span> : null}
-        {metrics.map((m) => (
-          <span key={m} className="card__metric">
-            {m}
-          </span>
-        ))}
-        {item.tldr ? <span className="card__metric">{item.read_minutes} min read</span> : null}
-        {item.origin === 'web' ? (
-          <span className="card__metric card__metric--web" title="Found by a web search; it is not in your home feed">
-            From web search
-          </span>
-        ) : null}
-      </header>
+      <div className="card__head">
+        <header className="card__meta">
+          <span className={`card__kind card__kind--${item.kind}`}>{kindLabel(item.kind)}</span>
+          <span className="card__category">{item.source_name}</span>
+          {when ? <span className="card__source">{when}</span> : null}
+          {metrics.map((m) => (
+            <span key={m} className="card__metric">
+              {m}
+            </span>
+          ))}
+          {item.tldr ? <span className="card__metric">{item.read_minutes} min read</span> : null}
+          {item.origin === 'web' ? (
+            <span className="card__metric card__metric--web" title="Found by a web search; it is not in your home feed">
+              From web search
+            </span>
+          ) : null}
+        </header>
+        {actions ? <ItemActions item={item} actions={actions} /> : null}
+      </div>
       <h2 className="card__title">
         <Highlight text={item.title} words={highlight} />
       </h2>

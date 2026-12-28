@@ -1,6 +1,6 @@
 # Slice 3 — Bookmarks / read-later
 
-**Status:** `planned`  
+**Status:** `done`  
 **Depends on:** [Slice 1 — mandatory login](./now-01-mandatory-login.md)  
 **Next:** [Slice 4 — thumbs](./now-04-thumbs.md)  
 **Plan index:** [now-implementation-plan.md](./now-implementation-plan.md)
@@ -62,12 +62,12 @@ No change to `raw_items` or `discoveries`. Summaries stay a shared cache.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/v1/me/bookmarks` | `{ items: FeedItemOut[], count }` newest first |
-| POST | `/api/v1/me/bookmarks` | Body `{ "item_id": "..." }` → bookmark + item. Unknown item → 404 |
-| DELETE | `/api/v1/me/bookmarks/{item_id}` | Remove. Missing bookmark → 404 or 204; pick one and keep it. Prefer **204** even if already gone, so the UI can un-toggle safely |
-| GET | `/api/v1/feed` | Optional: include `bookmarked: true/false` on each card so the icon can render without a second list fetch |
+| GET | `/api/v1/me/bookmarks` | `{ items: FeedItemOut[], count }` newest first, at most 100 |
+| POST | `/api/v1/me/bookmarks` | Body `{ "item_id": "..." }` → `{ id, item_id, created_at, item }`. Unknown item → 404 |
+| DELETE | `/api/v1/me/bookmarks/{item_id}` | Remove. Always `{ "ok": true }`, even if already gone, so the UI can un-toggle safely |
+| GET | `/api/v1/feed` | Includes `bookmarked: true/false` on each card |
 
-Recommendation: add `bookmarked` on feed, search, and item detail responses for the current user. That keeps the card icon honest after reload.
+Feed, local search, web search, and item detail all carry `bookmarked` for the current user, so the card icon stays honest after reload.
 
 ## 7. UI / UX
 
@@ -76,16 +76,19 @@ Recommendation: add `bookmarked` on feed, search, and item detail responses for 
 - New filter chip **Saved** next to All / Papers / Models / Repos / News
 - Saved empty state: “No saved items yet.”
 - Toggle is optimistic; revert on API error
+- One request per item at a time
+- Picking Saved during a search leaves the search
+- Unsaving on Saved removes the card at once and restores it if the request fails
 
 ## 8. Implementation notes
 
 | Concern | Location |
 |---|---|
 | Use cases | `backend/app/application/bookmarks.py` |
-| Port + Mongo / memory repos | persistence adapters |
+| Port + Mongo / memory repos | `BookmarkRepository` in `domain/ports.py`, `adapters/persistence/personal.py` |
 | HTTP | `backend/app/api/v1/me.py` (bookmarks now; thumbs can join this router in slice 4) |
-| Feed enrichment | After ranking, load this user’s bookmark ids and set `bookmarked` |
-| Frontend | `DiscoveryCard`, `DiscoveryDetail`, `FilterChips` / `HomePage`, `api/client.ts` |
+| Feed enrichment | `application/item_state.py` loads this user’s bookmark ids after ranking and sets `bookmarked` |
+| Frontend | `ItemActions`, `useItemActions`, `DiscoveryCard`, `DiscoveryDetail`, `FilterChips` / `HomePage`, `api/client.ts` |
 
 Keep ownership checks in the application layer: every query includes `user_id` from `CurrentUser`.
 
@@ -101,11 +104,11 @@ Keep ownership checks in the application layer: every query includes `user_id` f
 
 ## 10. Exit criteria
 
-- [ ] Signed-in user can save, list, and remove bookmarks
-- [ ] Saves sync across sessions for the same account
-- [ ] Users cannot see each other’s bookmarks
-- [ ] Saved chip and card icon work
-- [ ] No LLM call on bookmark read/write
+- [x] Signed-in user can save, list, and remove bookmarks
+- [x] Saves sync across sessions for the same account
+- [x] Users cannot see each other’s bookmarks
+- [x] Saved chip and card icon work
+- [x] No LLM call on bookmark read/write
 
 ## 11. Out of scope
 

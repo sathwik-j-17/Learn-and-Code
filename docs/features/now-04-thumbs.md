@@ -1,6 +1,6 @@
 # Slice 4 — Thumbs up / down
 
-**Status:** `planned`  
+**Status:** `done`  
 **Depends on:** [Slice 1 — mandatory login](./now-01-mandatory-login.md)  
 **Next:** [Slice 5 — ask this paper](./now-05-ask-paper.md)  
 **Plan index:** [now-implementation-plan.md](./now-implementation-plan.md)
@@ -47,7 +47,7 @@ final = clamp(base * (1 + feedback_boost), 0, 1)
 
 Why these numbers: large enough to move a near-tie, small enough that a stale thumbs-up cannot bury a much fresher high-tier item. Diversity / per-source caps still run on the re-ranked list.
 
-Document the formula in `composite.py` (or a thin wrapper `PersonalRanker`) and in this POA. Do not hide it in the UI.
+The formula lives in `personal_score` and `PersonalRanker` in `backend/app/adapters/ranking/composite.py`. `ListFeed` uses it for the signed-in reader.
 
 ## 4. Non-functional
 
@@ -71,8 +71,7 @@ item_feedback
 
 Indexes:
 
-- unique `(user_id, item_id)`
-- `(user_id)`
+- unique `(user_id, item_id)`, which also serves lookups by `user_id`
 
 Cleared vote = delete the document.
 
@@ -81,12 +80,12 @@ Cleared vote = delete the document.
 | Method | Path | Purpose |
 |---|---|---|
 | PUT | `/api/v1/me/items/{item_id}/feedback` | Body `{ "value": 1 }` or `{ "value": -1 }` |
-| DELETE | `/api/v1/me/items/{item_id}/feedback` | Clear vote |
+| DELETE | `/api/v1/me/items/{item_id}/feedback` | Clear vote. Always `{ "ok": true }` |
 | GET | `/api/v1/feed` | Include `feedback: 1 \| -1 \| 0` for the current user |
 
-Unknown item → 404. Invalid value → 422.
+Unknown item on PUT → 404. Invalid value → 422.
 
-`GET /api/v1/items/{id}` should also return `feedback` so the detail pane matches the card.
+Item detail, local search, web search, and Saved also return `feedback`, so every card matches.
 
 ## 7. UI / UX
 
@@ -99,10 +98,11 @@ Unknown item → 404. Invalid value → 422.
 
 | Concern | Location |
 |---|---|
-| Persistence | `item_feedback` repo |
-| Rank nudge | `ListFeed` or `PersonalRanker` wrapping `CompositeRanker` |
-| HTTP | extend `api/v1/me.py` |
-| Frontend | card + detail controls |
+| Persistence | `FeedbackRepository` in `adapters/persistence/personal.py` |
+| Use cases | `application/feedback.py` |
+| Rank nudge | `ListFeed` wraps `CompositeRanker` in `PersonalRanker` |
+| HTTP | `api/v1/me.py` |
+| Frontend | `ItemActions` and `useItemActions` on card + detail |
 
 Unit-test the math with a fixture item: same base, up ranks above none, down ranks below none, clamp stays in `[0, 1]`.
 
@@ -117,11 +117,11 @@ Unit-test the math with a fixture item: same base, up ranks above none, down ran
 
 ## 10. Exit criteria
 
-- [ ] Signed-in user can set, switch, and clear thumbs
-- [ ] Votes are private
-- [ ] That user’s next feed load uses the documented nudge
-- [ ] Formula is written in code comments and this POA
-- [ ] Per-source caps still apply
+- [x] Signed-in user can set, switch, and clear thumbs
+- [x] Votes are private
+- [x] That user’s next feed load uses the documented nudge
+- [x] Formula is written in code comments and this POA
+- [x] Per-source caps still apply
 
 ## 11. Out of scope
 

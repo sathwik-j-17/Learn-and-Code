@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { deepDiveItem, summarizeItem } from '../api/client'
 import type { Discovery, FeedItem } from '../types/discovery'
 import { kindLabel } from './format'
+import { ItemActions, type ItemActionHandlers } from './ItemActions'
 import { RelatedPapers } from './RelatedPapers'
 
 interface Props {
@@ -11,6 +12,7 @@ interface Props {
   /** Opens the Ask AI tab for this post. */
   onAsk?: () => void
   onSummaryReady?: (itemId: string) => void
+  actions?: ItemActionHandlers
 }
 
 /** How many times a "summarizer busy" (503) answer is retried automatically. */
@@ -22,7 +24,7 @@ type SummaryState =
   | { status: 'error'; message: string }
 
 /** Opening an item generates its plain-language summary once (then it is cached). */
-export function DiscoveryDetail({ item, onClose, onAsk, onSummaryReady }: Props) {
+export function DiscoveryDetail({ item, onClose, onAsk, onSummaryReady, actions }: Props) {
   const [state, setState] = useState<SummaryState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const itemId = item?.id ?? null
@@ -100,6 +102,7 @@ export function DiscoveryDetail({ item, onClose, onAsk, onSummaryReady }: Props)
         ) : null}
       </div>
       <h2>{item.title}</h2>
+      {actions ? <ItemActions item={item} actions={actions} labelled /> : null}
 
       {state.status === 'loading' ? (
         <p className="muted" role="status">

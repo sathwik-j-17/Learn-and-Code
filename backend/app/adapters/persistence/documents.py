@@ -223,6 +223,35 @@ class ChatTurnDocument(Document):
         ]
 
 
+class BookmarkDocument(Document):
+    """One item a user saved for later."""
+
+    user_id: str
+    item_id: str
+    created_at: datetime
+
+    class Settings:
+        name = "bookmarks"
+        indexes = [
+            IndexModel([("user_id", 1), ("item_id", 1)], unique=True),
+            IndexModel([("user_id", 1), ("created_at", -1)]),
+        ]
+
+
+class ItemFeedbackDocument(Document):
+    """A user's private thumbs up (1) or down (-1). Clearing deletes the document."""
+
+    user_id: str
+    item_id: str
+    value: int
+    updated_at: datetime
+
+    class Settings:
+        name = "item_feedback"
+        # The compound index also serves lookups by user_id alone.
+        indexes = [IndexModel([("user_id", 1), ("item_id", 1)], unique=True)]
+
+
 class RefreshTokenDocument(Document):
     """Opaque refresh token: cookie value is never stored, only ``token_hash``."""
 

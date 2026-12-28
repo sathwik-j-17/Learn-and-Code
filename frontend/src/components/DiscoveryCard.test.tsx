@@ -23,9 +23,37 @@ export const sampleItem: FeedItem = {
   summary_status: 'none',
   read_minutes: 2,
   card_tags: ['agents', 'evals'],
+  bookmarked: false,
+  feedback: 0,
 }
 
 describe('DiscoveryCard', () => {
+  it('saves with mouse or keyboard without opening the card', async () => {
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    const onBookmark = vi.fn()
+    const actions = { onBookmark, onFeedback: vi.fn(), isPending: () => false }
+    const { rerender } = render(
+      <DiscoveryCard item={sampleItem} selected={false} onSelect={onSelect} actions={actions} />,
+    )
+    const save = screen.getByRole('button', { name: 'Save' })
+    expect(save).toHaveAttribute('aria-pressed', 'false')
+    await user.click(save)
+    save.focus()
+    await user.keyboard('{Enter}')
+    await user.keyboard(' ')
+    expect(onBookmark).toHaveBeenCalledTimes(3)
+    expect(onSelect).not.toHaveBeenCalled()
+
+    rerender(
+      <DiscoveryCard item={{ ...sampleItem, bookmarked: true }} selected={false} onSelect={onSelect} actions={actions} />,
+    )
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-pressed', 'true')
+    screen.getByRole('button', { name: sampleItem.title }).focus()
+    await user.keyboard('{Enter}')
+    expect(onSelect).toHaveBeenCalledWith('1')
+  })
+
   it('labels a result that came from a web search, and not a collected one', () => {
     const { rerender } = render(
       <DiscoveryCard item={{ ...sampleItem, origin: 'web' }} selected={false} onSelect={vi.fn()} />,

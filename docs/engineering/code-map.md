@@ -38,6 +38,18 @@ frontend HomePage (session cookie required)
   → api/v1/routes.get_feed
   → application/list_feed.ListFeed
   → RawItemRepository + Ranker (no LLM)
+  → PersonalRanker nudges scores with this user's thumbs, then per-source caps
+  → application/item_state.ItemState adds bookmarked + feedback
+```
+
+### Save or vote on an item
+
+```text
+frontend ItemActions / useItemActions
+  → /api/v1/me/bookmarks or /api/v1/me/items/{id}/feedback
+  → api/v1/me.py
+  → application/bookmarks.Bookmarks or application/feedback.Feedback
+  → adapters/persistence/personal.py (bookmarks, item_feedback)
 ```
 
 ### Open an item (summary on demand)

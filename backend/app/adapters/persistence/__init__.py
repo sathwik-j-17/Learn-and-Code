@@ -17,6 +17,12 @@ from app.adapters.persistence.mongo import (
     MongoRawItemRepository,
     MongoTokenLedger,
 )
+from app.adapters.persistence.personal import (
+    InMemoryBookmarkRepository,
+    InMemoryFeedbackRepository,
+    MongoBookmarkRepository,
+    MongoFeedbackRepository,
+)
 from app.adapters.persistence.users import (
     InMemoryRefreshTokenRepository,
     InMemoryUserRepository,
@@ -25,18 +31,22 @@ from app.adapters.persistence.users import (
 )
 
 __all__ = [
+    "InMemoryBookmarkRepository",
     "InMemoryChatThreadRepository",
     "InMemoryChatTurnRepository",
     "InMemoryDiscoveryRepository",
     "InMemoryEmbeddingStore",
+    "InMemoryFeedbackRepository",
     "InMemoryIngestRunRepository",
     "InMemoryRawItemRepository",
     "InMemoryRefreshTokenRepository",
     "InMemoryUserRepository",
+    "MongoBookmarkRepository",
     "MongoChatThreadRepository",
     "MongoChatTurnRepository",
     "MongoDiscoveryRepository",
     "MongoEmbeddingStore",
+    "MongoFeedbackRepository",
     "MongoIngestRunRepository",
     "MongoRawItemRepository",
     "MongoRefreshTokenRepository",
