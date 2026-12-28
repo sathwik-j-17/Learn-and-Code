@@ -89,7 +89,7 @@ def _budget_exhausted(exc: LlmBudgetExceededError) -> HTTPException:
     )
 
 
-def _feed_item_out(item: FeedItem) -> FeedItemOut:
+def feed_item_out(item: FeedItem) -> FeedItemOut:
     raw = item.raw
     return FeedItemOut(
         id=raw.id,
@@ -111,6 +111,8 @@ def _feed_item_out(item: FeedItem) -> FeedItemOut:
         read_minutes=item.read_minutes,
         card_tags=item.card_tags,
         origin=raw.origin,
+        bookmarked=item.bookmarked,
+        feedback=item.feedback,
     )
 
 
@@ -210,18 +212,20 @@ async def get_feed(
 ) -> FeedResponse:
     """Ranked raw items (no LLM). ``section=news`` (default) or ``hub`` (HF Hub radar).
     ``kind`` filters by type across both sections (the web app's type chips)."""
-    del user
+    container = get_container(request)
     kinds = _parse_kinds(kind)
     if kinds:
         section = None
-    items = await get_container(request).list_feed().execute(
+    items = await container.list_feed().execute(
         limit=limit,
         section=section.value if section else None,
         source_type=source_type,
         kinds=kinds,
+        user_id=user.id,
     )
+    items = await container.item_state().enrich(user.id, items)
     return FeedResponse(
-        items=[_feed_item_out(i) for i in items],
+        items=[feed_item_out(i) for i in items],
         count=len(items),
         section=section.value if section else None,
     )
@@ -237,8 +241,11 @@ def _parse_kinds(value: str | None) -> set[str]:
     return wanted
 
 
-def _search_items(container: AppContainer, records: list) -> list[FeedItemOut]:
-    return [_feed_item_out(to_feed_item(r, container.ranker.score(r))) for r in records]
+async def _search_items(
+    container: AppContainer, records: list, user_id: str
+) -> list[FeedItemOut]:
+    cards = [to_feed_item(r, container.ranker.score(r)) for r in records]
+    return [feed_item_out(c) for c in await container.item_state().enrich(user_id, cards)]
 
 
 @router.get("/api/v1/search", response_model=SearchResponse)
@@ -267,13 +274,11 @@ async def search(
         since_days=since_days,
     )
     result = await container.local_search().execute(q, limit, filters)
-    items = []
-    for hit in result.hits:
-        out = _feed_item_out(to_feed_item(hit.record, container.ranker.score(hit.record)))
+    items = await _search_items(container, [hit.record for hit in result.hits], user.id)
+    for hit, out in zip(result.hits, items, strict=True):
         out.matched = hit.matched
         out.matched_in = hit.matched_in
         out.match_via = hit.via
-        items.append(out)
     parsed = result.query
     return SearchResponse(
         query=q.strip(),
@@ -306,7 +311,7 @@ async def search_web(
     if not container.live_search.is_cached(q):  # cache hits cost nothing upstream
         _enforce_limit(container.web_search_limiter, request, "web search", user)
     result = await container.live_search.execute(q)
-    items = _search_items(container, result.items)
+    items = await _search_items(container, result.items, user.id)
     return SearchResponse(
         query=result.query,
         items=items,
@@ -333,13 +338,14 @@ async def web_search_quota(request: Request, user: CurrentUser) -> QuotaResponse
 @router.get("/api/v1/items/{item_id}", response_model=ItemDetailOut)
 async def get_item(item_id: str, request: Request, user: CurrentUser) -> ItemDetailOut:
     """Raw item plus cached summary if present. Never generates."""
-    del user
-    found = await get_container(request).get_item().execute(item_id)
+    container = get_container(request)
+    found = await container.get_item().execute(item_id)
     if found is None:
         raise HTTPException(status_code=404, detail="Item not found")
     item, summary = found
+    await container.item_state().enrich(user.id, [item])
     return ItemDetailOut(
-        item=_feed_item_out(item),
+        item=feed_item_out(item),
         summary=_discovery_out(summary) if summary else None,
     )
 

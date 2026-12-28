@@ -55,6 +55,35 @@ describe('API base URL', () => {
 describe('feed filters', () => {
   afterEach(() => vi.unstubAllGlobals())
 
+  it('lists, saves and removes bookmarks', async () => {
+    vi.resetModules()
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) })
+    vi.stubGlobal('fetch', fetchMock)
+    const { fetchBookmarks, saveBookmark, removeBookmark } = await import('./client')
+    await fetchBookmarks()
+    await saveBookmark('a')
+    await removeBookmark('a')
+    const calls = fetchMock.mock.calls.map(([url, init]) => [url, init.method ?? 'GET'])
+    expect(calls).toEqual([
+      ['/api/v1/me/bookmarks', 'GET'],
+      ['/api/v1/me/bookmarks', 'POST'],
+      ['/api/v1/me/bookmarks/a', 'DELETE'],
+    ])
+    expect(fetchMock.mock.calls[1][1].body).toBe(JSON.stringify({ item_id: 'a' }))
+  })
+
+  it('sets and clears feedback', async () => {
+    vi.resetModules()
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) })
+    vi.stubGlobal('fetch', fetchMock)
+    const { setFeedback, clearFeedback } = await import('./client')
+    await setFeedback('a', -1)
+    await clearFeedback('a')
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/me/items/a/feedback')
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'PUT', body: '{"value":-1}' })
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'DELETE' })
+  })
+
   it.each([
     ['all', 'section=news'],
     ['paper', 'kind=paper'],

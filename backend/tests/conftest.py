@@ -8,9 +8,11 @@ from httpx import ASGITransport, AsyncClient
 from app.adapters.collectors import build_stub_collectors
 from app.adapters.llm import MockLlmClient
 from app.adapters.persistence import (
+    InMemoryBookmarkRepository,
     InMemoryChatThreadRepository,
     InMemoryChatTurnRepository,
     InMemoryDiscoveryRepository,
+    InMemoryFeedbackRepository,
     InMemoryRawItemRepository,
     InMemoryRefreshTokenRepository,
     InMemoryUserRepository,
@@ -18,6 +20,7 @@ from app.adapters.persistence import (
 from app.adapters.ranking import CompositeRanker
 from app.api.v1.auth import router as auth_router
 from app.api.v1.chat import router as chat_router
+from app.api.v1.me import router as me_router
 from app.api.v1.routes import router
 from app.core.container import AppContainer
 from app.core.settings import Settings
@@ -65,6 +68,8 @@ def container(settings: Settings) -> AppContainer:
         refresh_tokens=InMemoryRefreshTokenRepository(),
         chat_thread_store=InMemoryChatThreadRepository(),
         chat_turn_store=InMemoryChatTurnRepository(),
+        bookmark_store=InMemoryBookmarkRepository(),
+        feedback_store=InMemoryFeedbackRepository(),
 
         llm=MockLlmClient(),
         ranker=CompositeRanker(),
@@ -83,6 +88,7 @@ def app(container: AppContainer) -> FastAPI:
     )
     application.include_router(router)
     application.include_router(chat_router)
+    application.include_router(me_router)
     application.include_router(auth_router)
     application.state.container = container
     return application

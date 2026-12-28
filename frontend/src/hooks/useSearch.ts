@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ApiError, searchLocal, searchWeb } from '../api/client'
-import type { FeedFilter, FeedItem, SearchResponse } from '../types/discovery'
+import type { TypeFilter, FeedItem, SearchResponse } from '../types/discovery'
 
 /** What the last local search understood, for the line above the results. */
 export interface SearchInfo {
@@ -24,12 +24,14 @@ export function useSearch(onResults: (items: FeedItem[]) => void, onClear: () =>
   const [note, setNote] = useState<string | null>(null)
   const [info, setInfo] = useState<SearchInfo | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [kind, setKindState] = useState<FeedFilter>('all')
+  const [kind, setKindState] = useState<TypeFilter>('all')
   const [sinceDays, setSinceDaysState] = useState<number | null>(null)
+  // Bumped on clear so a search still in flight cannot replace the view that followed it.
+  const generation = useRef(0)
 
   async function run(
     mode: 'local' | 'web',
-    override: { kind?: FeedFilter; sinceDays?: number | null } = {},
+    override: { kind?: TypeFilter; sinceDays?: number | null } = {},
   ) {
     // Web search and filter changes act on the search already on screen, not on edits in the box.
     const refine = override.kind !== undefined || override.sinceDays !== undefined
@@ -37,6 +39,7 @@ export function useSearch(onResults: (items: FeedItem[]) => void, onClear: () =>
     if (q.length < 2 || busy) return
     const useKind = override.kind ?? kind
     const useSince = override.sinceDays !== undefined ? override.sinceDays : sinceDays
+    const mine = generation.current
     setBusy(mode)
     setError(null)
     try {
@@ -44,23 +47,25 @@ export function useSearch(onResults: (items: FeedItem[]) => void, onClear: () =>
         mode === 'web'
           ? await searchWeb(q)
           : await searchLocal(q, { kind: useKind, sinceDays: useSince })
+      if (mine !== generation.current) return
       setActive(q)
       onResults(res.items)
       setNote(describe(res))
       setInfo(toInfo(res))
     } catch (err) {
+      if (mine !== generation.current) return
       if (err instanceof ApiError && err.status === 429) {
         setError(err.message || 'Too many searches. Try again in a minute.')
       } else {
         setError(err instanceof Error ? err.message : 'Search failed')
       }
     } finally {
-      setBusy(null)
+      if (mine === generation.current) setBusy(null)
     }
   }
 
   /** Change the type filter; re-runs the current search when one is on screen. */
-  function setKind(next: FeedFilter) {
+  function setKind(next: TypeFilter) {
     setKindState(next)
     if (active) void run('local', { kind: next })
   }
@@ -71,6 +76,14 @@ export function useSearch(onResults: (items: FeedItem[]) => void, onClear: () =>
   }
 
   function clear() {
+    reset()
+    onClear()
+  }
+
+  /** Drop the search without reloading the previous feed. */
+  function reset() {
+    generation.current += 1
+    setBusy(null)
     setQuery('')
     setActive(null)
     setNote(null)
@@ -78,7 +91,6 @@ export function useSearch(onResults: (items: FeedItem[]) => void, onClear: () =>
     setError(null)
     setKindState('all')
     setSinceDaysState(null)
-    onClear()
   }
 
   // Words to mark in the results: the understood terms, never the filler.
@@ -95,6 +107,7 @@ export function useSearch(onResults: (items: FeedItem[]) => void, onClear: () =>
     error,
     run,
     clear,
+    reset,
     kind,
     setKind,
     sinceDays,
@@ -133,6 +146,6 @@ function describe(res: SearchResponse): string {
   const seen = toInfo(res)
   const what = seen.terms.join(' ')
   return res.count
-    ? `${res.count} saved post(s) match ${what}. Not what you need? Search the web.`
-    : `Nothing saved matches ${what} yet. Try Search the web.`
+    ? `${res.count} radar post(s) match ${what}. Not what you need? Search the web.`
+    : `Nothing in the radar matches ${what} yet. Try Search the web.`
 }

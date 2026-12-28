@@ -1,6 +1,6 @@
 # Current slice — implementation plan
 
-**Status:** `in_progress` (slices 1–2 done; next is slice 3 bookmarks)  
+**Status:** `in_progress` (slices 1–4 done; next is slice 5 ask this paper)  
 **Intent:** Ship the selected features one after another. Each slice has its own POA. Do not start a slice until the previous slice’s exit criteria pass.
 
 This plan is the working contract for the next implementation round. Broader V2–V7 ideas that were **not** selected stay later.
@@ -47,3 +47,4 @@ If a slice changes a lasting data contract or security rule, add an ADR in the s
 - Feed, search, summarize, deep-dive, post chat and library chat require a signed-in session
 - Chat history is stored per user in Mongo; the Ask panel sends only the new question
 - Ranked raw feed; summary on open; optional meaning search
+- Private bookmarks under Saved and private thumbs that nudge the reader's feed

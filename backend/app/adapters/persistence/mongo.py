@@ -3,6 +3,7 @@ from collections.abc import Sequence
 
 from beanie import PydanticObjectId
 from beanie.odm.operators.update.general import Inc, Set
+from bson import ObjectId
 
 from app.adapters.persistence.documents import (
     DiscoveryDocument,
@@ -106,6 +107,13 @@ class MongoRawItemRepository:
     async def get(self, item_id: str) -> RawItemRecord | None:
         doc = await self._get_doc(item_id)
         return raw_doc_to_entity(doc) if doc else None
+
+    async def get_many(self, item_ids: Sequence[str]) -> Sequence[RawItemRecord]:
+        object_ids = [ObjectId(i) for i in item_ids if ObjectId.is_valid(i)]
+        if not object_ids:
+            return []
+        docs = await RawItemDocument.find({"_id": {"$in": object_ids}}).to_list()
+        return [raw_doc_to_entity(d) for d in docs]
 
     async def list_recent(self, limit: int) -> Sequence[RawItemRecord]:
         # Web-search results are searchable but never part of the feed pool. $ne also

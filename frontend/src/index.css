@@ -274,6 +274,18 @@ a {
   cursor: pointer;
 }
 
+.filters__chip--saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: 0.5rem;
+}
+
+.filters__chip--saved svg {
+  width: 15px;
+  height: 15px;
+}
+
 .filters__chip--active {
   background: var(--accent);
   border-color: var(--accent);
@@ -408,11 +420,23 @@ mark {
   transform: translateY(-1px);
 }
 
-.card__meta {
+.card__head {
   display: flex;
-  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 0.75rem;
   margin-bottom: 0.55rem;
+}
+
+.card__head .item-actions {
+  margin: -0.35rem -0.4rem -0.35rem 0;
+}
+
+.card__meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
   color: var(--muted);
   font-size: 0.85rem;
 }
@@ -485,6 +509,108 @@ mark {
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
+}
+
+/* Private per-item controls on cards and in the detail pane. */
+.item-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  cursor: default;
+}
+
+.item-actions__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.item-actions__btn:hover {
+  background: rgba(15, 106, 91, 0.1);
+  color: var(--accent-ink);
+}
+
+.item-actions__btn[aria-pressed='true'] {
+  color: var(--accent);
+  background: rgba(15, 106, 91, 0.12);
+}
+
+.item-actions__btn[aria-disabled='true'] {
+  cursor: progress;
+}
+
+.item-actions__btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.item-actions--labelled {
+  gap: 0.4rem;
+  margin: -0.35rem 0 1.1rem;
+}
+
+.item-actions--labelled .item-actions__btn {
+  height: 34px;
+  min-width: 34px;
+  border-color: var(--line);
+  font-size: 0.88rem;
+  color: var(--accent-ink);
+}
+
+.item-actions--labelled .item-actions__btn:has(span) {
+  padding: 0 0.8rem 0 0.65rem;
+}
+
+.item-actions--labelled .item-actions__btn[aria-pressed='true'] {
+  border-color: rgba(15, 106, 91, 0.35);
+  color: var(--accent);
+}
+
+.item-actions .item-actions__btn--down[aria-pressed='true'] {
+  color: var(--danger);
+  background: rgba(139, 46, 46, 0.1);
+}
+
+.item-actions--labelled .item-actions__btn--down[aria-pressed='true'] {
+  border-color: rgba(139, 46, 46, 0.3);
+}
+
+.item-actions__divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 0.2rem;
+  background: var(--line);
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  z-index: 60;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  padding: 0.7rem 1rem;
+  border: 1px solid rgba(139, 46, 46, 0.35);
+  border-radius: 12px;
+  background: #fffcf6;
+  box-shadow: var(--shadow);
+  color: var(--danger);
+  font-size: 0.92rem;
 }
 
 .linkish,
@@ -943,6 +1069,55 @@ mark {
   .ask__scope button {
     min-height: 44px;
     min-width: 44px;
+  }
+
+  .item-actions {
+    gap: 0;
+  }
+
+  .item-actions__btn,
+  .item-actions--labelled .item-actions__btn {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .item-actions--labelled {
+    gap: 0.4rem;
+  }
+
+  .item-actions__divider {
+    display: none;
+  }
+
+  .card__head .item-actions {
+    margin: -0.7rem -0.7rem -0.6rem 0;
+  }
+
+  .filters__chip--saved {
+    margin-left: 0;
+  }
+
+  .toast {
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* On phones the card controls sit under the footer links so the meta row keeps its width. */
+@media (max-width: 600px) {
+  .card__head {
+    display: block;
+  }
+
+  .card:has(.item-actions) {
+    position: relative;
+    padding-bottom: 3.25rem;
+  }
+
+  .card__head .item-actions {
+    position: absolute;
+    right: 0.5rem;
+    bottom: 0.3rem;
+    margin: 0;
   }
 }
 

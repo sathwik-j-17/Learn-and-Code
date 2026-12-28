@@ -52,6 +52,9 @@ class InMemoryRawItemRepository:
     async def get(self, item_id: str) -> RawItemRecord | None:
         return self._items.get(item_id)
 
+    async def get_many(self, item_ids: Sequence[str]) -> Sequence[RawItemRecord]:
+        return [self._items[i] for i in dict.fromkeys(item_ids) if i in self._items]
+
     async def list_recent(self, limit: int) -> Sequence[RawItemRecord]:
         items = sorted(
             (i for i in self._items.values() if i.origin != "web"),

@@ -14,6 +14,7 @@ from app.domain.entities import (
     RawItemRecord,
 )
 from app.domain.enums import ProcessingStatus
+from app.domain.personal import Bookmark, ItemFeedback
 from app.domain.user import AccessClaims, RefreshToken, User
 
 
@@ -105,6 +106,10 @@ class RawItemRepository(Protocol):
         ...
 
     async def get(self, item_id: str) -> RawItemRecord | None:
+        ...
+
+    async def get_many(self, item_ids: Sequence[str]) -> Sequence[RawItemRecord]:
+        """Items for these ids in one read. Missing ids are left out; order is not kept."""
         ...
 
     async def list_recent(self, limit: int) -> Sequence[RawItemRecord]:
@@ -268,6 +273,42 @@ class ChatTurnRepository(Protocol):
         ...
 
     async def delete_for_user(self, user_id: str) -> None:
+        ...
+
+
+class BookmarkRepository(Protocol):
+    """Per-user saved items. Every read and write filters ``user_id``."""
+
+    async def add(self, user_id: str, item_id: str, created_at: datetime) -> Bookmark:
+        """Save the item, or return the existing bookmark unchanged."""
+        ...
+
+    async def list_for_user(self, user_id: str, limit: int) -> Sequence[Bookmark]:
+        """Newest bookmark first."""
+        ...
+
+    async def saved_ids(self, user_id: str, item_ids: Sequence[str]) -> set[str]:
+        """Which of these items the user has saved."""
+        ...
+
+    async def delete(self, user_id: str, item_id: str) -> None:
+        ...
+
+
+class FeedbackRepository(Protocol):
+    """Per-user thumbs up / down. Every read and write filters ``user_id``."""
+
+    async def set(
+        self, user_id: str, item_id: str, value: int, updated_at: datetime
+    ) -> ItemFeedback:
+        """Store the vote, replacing any earlier one."""
+        ...
+
+    async def values_for(self, user_id: str, item_ids: Sequence[str]) -> dict[str, int]:
+        """Votes for these items. Items without a vote are left out."""
+        ...
+
+    async def delete(self, user_id: str, item_id: str) -> None:
         ...
 
 

@@ -1,9 +1,10 @@
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 
 from app.domain.entities import RawItemRecord
 from app.domain.enums import SourceType
+from app.domain.ports import Ranker
 from app.domain.text import ai_relevance
 
 SOURCE_TIER_WEIGHTS: dict[str, float] = {
@@ -123,3 +124,30 @@ class CompositeRanker:
         age_hours = max(0.0, (datetime.now(timezone.utc) - when).total_seconds() / 3600.0)
         # Exponential decay with 24h half-life
         return 0.5 ** (age_hours / HALF_LIFE_HOURS)
+
+
+# One reader's private thumbs nudge their own feed:
+#   final = clamp(base * (1 + feedback_boost), 0, 1)
+# Big enough to break a near-tie, small enough that an old thumbs-up cannot bury a much
+# fresher high-tier item.
+FEEDBACK_BOOST = {1: 0.08, -1: -0.12}
+
+
+def personal_score(base: float, feedback: int = 0) -> float:
+    boost = FEEDBACK_BOOST.get(feedback, 0.0)
+    return round(max(0.0, min(1.0, base * (1 + boost))), 4)
+
+
+class PersonalRanker:
+    """Wraps a ranker with one reader's votes. Only reorders the items it is given."""
+
+    def __init__(self, base: Ranker, feedback: Mapping[str, int]) -> None:
+        self._base = base
+        self._feedback = feedback
+
+    def score(self, item: RawItemRecord) -> float:
+        return personal_score(self._base.score(item), self._feedback.get(item.id, 0))
+
+    def rank(self, items: Sequence[RawItemRecord]) -> list[tuple[RawItemRecord, float]]:
+        scored = [(item, self.score(item)) for item in items]
+        return sorted(scored, key=lambda pair: pair[1], reverse=True)

@@ -1,4 +1,6 @@
 import type {
+  Bookmark,
+  BookmarkList,
   ChatMessage,
   ChatResponse,
   ChatThread,
@@ -6,7 +8,8 @@ import type {
   ChatThreadList,
   ChatThreadMode,
   DeepDiveResponse,
-  FeedFilter,
+  TypeFilter,
+  Feedback,
   FeedResponse,
   ItemDetail,
   PipelineRunResponse,
@@ -113,7 +116,7 @@ function formatApiDetail(detail: unknown, fallback: string): string {
 
 export { request }
 
-const FEED_QUERY: Record<FeedFilter, string> = {
+const FEED_QUERY: Record<TypeFilter, string> = {
   all: 'section=news',
   paper: 'kind=paper',
   model: 'kind=model',
@@ -122,19 +125,50 @@ const FEED_QUERY: Record<FeedFilter, string> = {
 }
 
 /** The ranked feed for one of the type chips ("all" = the main feed). */
-export function fetchFeed(filter: FeedFilter = 'all', limit = 20): Promise<FeedResponse> {
+export function fetchFeed(filter: TypeFilter = 'all', limit = 20): Promise<FeedResponse> {
   return request<FeedResponse>(`/api/v1/feed?limit=${limit}&${FEED_QUERY[filter]}`)
+}
+
+/** The reader's saved items, newest save first. */
+export function fetchBookmarks(): Promise<BookmarkList> {
+  return request<BookmarkList>('/api/v1/me/bookmarks')
+}
+
+export function saveBookmark(itemId: string): Promise<Bookmark> {
+  return request<Bookmark>('/api/v1/me/bookmarks', {
+    method: 'POST',
+    body: JSON.stringify({ item_id: itemId }),
+  })
+}
+
+export function removeBookmark(itemId: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/api/v1/me/bookmarks/${encodeURIComponent(itemId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function setFeedback(itemId: string, value: 1 | -1): Promise<Feedback> {
+  return request<Feedback>(`/api/v1/me/items/${encodeURIComponent(itemId)}/feedback`, {
+    method: 'PUT',
+    body: JSON.stringify({ value }),
+  })
+}
+
+export function clearFeedback(itemId: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/api/v1/me/items/${encodeURIComponent(itemId)}/feedback`, {
+    method: 'DELETE',
+  })
 }
 
 export interface SearchOptions {
   limit?: number
   /** A type chip: the search only returns that type ("all" = no filter). */
-  kind?: FeedFilter
+  kind?: TypeFilter
   /** Only posts from the last N days. */
   sinceDays?: number | null
 }
 
-const SEARCH_KINDS: Record<FeedFilter, string | null> = {
+const SEARCH_KINDS: Record<TypeFilter, string | null> = {
   all: null,
   paper: 'paper',
   model: 'model',

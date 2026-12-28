@@ -174,6 +174,9 @@ class FeedItem:
     tldr: str = ""
     read_minutes: int = 1
     card_tags: list[str] = field(default_factory=list)
+    # The signed-in reader's own state for this item.
+    bookmarked: bool = False
+    feedback: int = 0
 
 
 @dataclass

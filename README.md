@@ -15,6 +15,7 @@ How it spends tokens:
 - **Open an item:** one LLM call, cached per item (HF router `google/gemma-3-4b-it`, Groq `openai/gpt-oss-20b` fallback; about $0.0001–0.0002 per summary).
 - **Chat:** grounded in that post's text only, rate-limited per client.
 - **Accounts:** register or log in to use the feed, search, summaries and chat. See [ADR 0004](./docs/adr/0004-product-routes-require-session.md).
+- **Saved and thumbs:** each reader has a private Saved list and thumbs up/down that slightly nudge their own feed. See [ADR 0006](./docs/adr/0006-private-bookmarks-and-feedback.md).
 
 ## Quick start
 

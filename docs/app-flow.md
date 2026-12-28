@@ -58,10 +58,11 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  login[Login] --> prefs[TopicPrefsLoaded]
-  prefs --> feed[PersonalizedFeed]
+  login[Login] --> feed[PersonalizedFeed]
   feed --> bookmark[BookmarkItem]
-  bookmark --> saved[SavedTab]
+  bookmark --> saved[SavedChip]
+  feed --> thumbs[ThumbsUpOrDown]
+  thumbs --> nextLoad[NudgedOrderOnNextFeedLoad]
 ```
 
 ### 3.3 Paste a reel (V4)
@@ -129,6 +130,15 @@ score = 0.40·freshness(24h half-life) + 0.25·source_tier
       + 0.20·engagement(log-scaled points / upvotes / trendingScore / stars)
       + 0.15·AI-relevance(keywords; 1.0 for AI-native sources)
 ```
+
+Each reader's feed then applies their own thumbs before sorting and the per-source caps:
+
+```text
+final = clamp(score * (1 + feedback_boost), 0, 1)
+feedback_boost = +0.08 up, -0.12 down, 0 otherwise
+```
+
+Bookmarks do not change this order. See [ADR 0006](./adr/0006-private-bookmarks-and-feedback.md).
 
 The feed caps items per source (`FEED_MAX_PER_SOURCE`) so one busy source cannot fill it. Later: topic boost (V2), corroboration — still documented, not opaque.
 

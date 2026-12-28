@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt, field_validator
 
 
 class FeedItemOut(BaseModel):
@@ -33,12 +33,48 @@ class FeedItemOut(BaseModel):
     # "collected" (scheduled collection) or "web" (found by a reader's web search; these are
     # searchable but never appear in the home feed).
     origin: str = "collected"
+    # Private to the signed-in reader.
+    bookmarked: bool = False
+    feedback: int = 0  # 1 up, -1 down, 0 none
 
 
 class FeedResponse(BaseModel):
     items: list[FeedItemOut]
     count: int
     section: str | None = None
+
+
+class BookmarkCreate(BaseModel):
+    item_id: str = Field(min_length=1, max_length=100)
+
+
+class BookmarkOut(BaseModel):
+    id: str
+    item_id: str
+    created_at: datetime
+    item: FeedItemOut
+
+
+class BookmarkListOut(BaseModel):
+    items: list[FeedItemOut]
+    count: int
+
+
+class FeedbackIn(BaseModel):
+    value: StrictInt
+
+    @field_validator("value")
+    @classmethod
+    def _up_or_down(cls, value: int) -> int:
+        if value not in (1, -1):
+            raise ValueError("value must be 1 or -1")
+        return value
+
+
+class FeedbackOut(BaseModel):
+    item_id: str
+    value: int
+    updated_at: datetime
 
 
 class SearchSourceOut(BaseModel):

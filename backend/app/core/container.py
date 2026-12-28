@@ -13,15 +13,19 @@ from app.adapters.llm import UsageTracker, build_llm_client
 from app.adapters.llm.prompt_guard import GroqPromptGuard
 from app.adapters.llm.prompts import PROMPT_VERSION
 from app.adapters.persistence import (
+    InMemoryBookmarkRepository,
     InMemoryChatThreadRepository,
     InMemoryChatTurnRepository,
+    InMemoryFeedbackRepository,
     InMemoryIngestRunRepository,
     InMemoryRefreshTokenRepository,
     InMemoryUserRepository,
+    MongoBookmarkRepository,
     MongoChatThreadRepository,
     MongoChatTurnRepository,
     MongoDiscoveryRepository,
     MongoEmbeddingStore,
+    MongoFeedbackRepository,
     MongoIngestRunRepository,
     MongoRawItemRepository,
     MongoRefreshTokenRepository,
@@ -35,11 +39,14 @@ from app.adapters.search import build_live_sources
 from app.adapters.search.live import LiveSource
 from app.adapters.search.tavily import TavilySearch
 from app.application.auth import AuthService
+from app.application.bookmarks import Bookmarks
 from app.application.chat import ChatWithItem, StudyChat
 from app.application.chat_threads import ChatThreads
 from app.application.dto import PipelineRunResult
 from app.application.embeddings import EmbedPending, SemanticSearch, VectorIndex
+from app.application.feedback import Feedback
 from app.application.ingest import RunIngest
+from app.application.item_state import ItemState
 from app.application.list_feed import GetDiscovery, GetItem, ListFeed
 from app.application.locks import KeyedLocks
 from app.application.quota import Allowance, UsageLedger
@@ -51,12 +58,14 @@ from app.core.settings import Settings, get_settings
 from app.domain.entities import CollectedItem, IngestRunRecord, utc_now
 from app.domain.ports import (
     ArticleFetcher,
+    BookmarkRepository,
     ChatThreadRepository,
     ChatTurnRepository,
     Collector,
     DiscoveryRepository,
     Embedder,
     EmbeddingStore,
+    FeedbackRepository,
     IngestRunRepository,
     LlmClient,
     PasswordHasher,
@@ -107,6 +116,8 @@ class AppContainer:
     refresh_tokens: RefreshTokenRepository = field(default_factory=InMemoryRefreshTokenRepository)
     chat_thread_store: ChatThreadRepository = field(default_factory=InMemoryChatThreadRepository)
     chat_turn_store: ChatTurnRepository = field(default_factory=InMemoryChatTurnRepository)
+    bookmark_store: BookmarkRepository = field(default_factory=InMemoryBookmarkRepository)
+    feedback_store: FeedbackRepository = field(default_factory=InMemoryFeedbackRepository)
     chat_jobs: set[asyncio.Task] = field(default_factory=set, repr=False)
     chat_busy: set[str] = field(default_factory=set, repr=False)
     token_service: TokenService | None = None
@@ -253,6 +264,7 @@ class AppContainer:
             raw_items=self.raw_items,
             ranker=self.ranker,
             max_per_source=self.settings.feed_max_per_source,
+            feedback=self.feedback_store,
         )
 
     def get_item(self) -> GetItem:
@@ -262,6 +274,15 @@ class AppContainer:
             ranker=self.ranker,
             prompt_version=PROMPT_VERSION,
         )
+
+    def bookmarks(self) -> Bookmarks:
+        return Bookmarks(self.bookmark_store, self.raw_items, self.ranker)
+
+    def feedback(self) -> Feedback:
+        return Feedback(self.feedback_store, self.raw_items)
+
+    def item_state(self) -> ItemState:
+        return ItemState(self.bookmark_store, self.feedback_store)
 
     def summarize_item(self) -> SummarizeItem:
         return SummarizeItem(
@@ -436,6 +457,8 @@ def build_container(settings: Settings | None = None) -> AppContainer:
         refresh_tokens=MongoRefreshTokenRepository(),
         chat_thread_store=MongoChatThreadRepository(),
         chat_turn_store=MongoChatTurnRepository(),
+        bookmark_store=MongoBookmarkRepository(),
+        feedback_store=MongoFeedbackRepository(),
         llm=build_llm_client(cfg, usage, ledger=ledger),
         usage=usage,
         ranker=CompositeRanker(),
