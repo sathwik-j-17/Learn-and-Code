@@ -16,12 +16,6 @@ How it spends tokens:
 - **Chat:** grounded in that post's text only, rate-limited per client.
 - **Accounts:** register or log in to use the feed, search, summaries and chat. See [ADR 0004](./docs/adr/0004-product-routes-require-session.md).
 
-## Deploy (free, no local setup for testers)
-
-One Docker image serves the API and the built UI. [DEPLOY.md](./DEPLOY.md) walks through a
-free Render web service + MongoDB Atlas M0 + an hourly GitHub Actions collection job
-(`render.yaml` is the Blueprint).
-
 ## Quick start
 
 ### Prerequisites

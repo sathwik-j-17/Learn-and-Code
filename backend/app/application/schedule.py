@@ -1,10 +1,10 @@
 """Which sources are due on this run: per-source minimum intervals, judged from run history.
 
-GitHub Actions calls the pipeline about hourly. Fast-moving sources (HN, lab blogs) are
-collected every run; slow ones (arXiv, HF daily papers, GitHub search, HF trending) only
-every few hours, which saves HTTP calls and API quota and shortens the run (the service is
-awake less). The rule is stateless apart from the stored run history, so it also works
-when the free instance has slept or restarted between runs.
+The pipeline runs about hourly (scheduler or manual trigger). Fast-moving sources (HN,
+lab blogs) are collected every run; slow ones (arXiv, HF daily papers, GitHub search,
+HF trending) only every few hours, which saves HTTP calls and API quota and shortens
+the run. The rule is stateless apart from the stored run history, so it also works
+when the process has restarted between runs.
 """
 
 from collections.abc import Iterable, Sequence

@@ -222,7 +222,7 @@ def test_factory_builds_hf_primary_with_groq_fallback():
     assert single.name == "hf_router"
 
 
-def test_factory_groq_primary_with_hf_fallback_as_in_render_blueprint():
+def test_factory_groq_primary_with_hf_fallback():
     settings = IsolatedSettings(
         use_mock_llm=False,
         llm_provider="groq",
@@ -236,7 +236,7 @@ def test_factory_groq_primary_with_hf_fallback_as_in_render_blueprint():
     # Groq key only: HF is skipped (no token), so Groq runs alone.
     groq_only = IsolatedSettings(use_mock_llm=False, llm_provider="groq", groq_api_key="gsk_x")
     assert build_llm_client(groq_only).name == "groq"
-    # Blueprint default (USE_MOCK_LLM=true) stays on the mock even with a key present.
+    # Default (USE_MOCK_LLM=true) stays on the mock even with a key present.
     mock_default = IsolatedSettings(llm_provider="groq", groq_api_key="k")
     assert isinstance(build_llm_client(mock_default), MockLlmClient)
 
