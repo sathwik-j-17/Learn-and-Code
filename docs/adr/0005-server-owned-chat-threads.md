@@ -6,7 +6,7 @@ Accepted — 2026-12-27
 
 ## Context
 
-Chat used to send the whole transcript from the browser and keep history in `sessionStorage`. Closing the tab lost the conversation, and a caller could invent assistant turns. Slice 1 already requires a signed-in user for chat. A later redesign replaced per-message rows with one document per turn, a Chats page, and a token-budgeted prompt.
+Chat used to send the whole transcript from the browser and keep history in `sessionStorage`. Closing the tab lost the conversation, and a caller could invent assistant turns. Chat already requires a signed-in user. A later redesign replaced per-message rows with one document per turn, a Chats page, and a token-budgeted prompt.
 
 ## Decision
 

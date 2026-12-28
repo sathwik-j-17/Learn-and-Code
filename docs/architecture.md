@@ -39,6 +39,16 @@ APScheduler / POST /pipeline/run            GET /api/v1/feed
                                               → persist one chat_turns document
 ```
 
+### Feed ranking
+
+```text
+score = 0.40·freshness(24h half-life) + 0.25·source_tier
+      + 0.20·engagement(log-scaled points / upvotes / trendingScore / stars)
+      + 0.15·AI-relevance(keywords; 1.0 for AI-native sources)
+```
+
+Each reader's own thumbs adjust this score before sorting and the per-source caps (`FEED_MAX_PER_SOURCE`). See [ADR 0006](./adr/0006-private-bookmarks-and-feedback.md).
+
 ## Core entities
 
 ### RawItem
@@ -94,15 +104,11 @@ Short-lived JWT access + rotating refresh in HttpOnly cookies; password hashes a
 
 ## Related docs
 
-- [Docs index](./README.md)
-- [Roadmap](./roadmap.md)
-- [Feature specs](./features/README.md)
-- [Code map](./engineering/code-map.md)
-- [Dependencies](./dependencies.md)
-- [Contributing](./contributing.md)
+- [Code map](./code-map.md)
+- [Search](./search.md)
+- [Chat safety](./safety.md)
 - [Product overview](../ai_knowledge_radar_project_overview.md)
 - [Research findings](../research/v1_research_findings.md)
-- [NFRs](./nfrs.md)
 - [ADR 0001 — stack choices](./adr/0001-stack-choices.md)
 - [ADR 0002 — raw feed, lazy summaries, live sources](./adr/0002-raw-feed-lazy-summaries.md)
 - [ADR 0003 — JWT cookie auth](./adr/0003-jwt-cookie-auth.md)

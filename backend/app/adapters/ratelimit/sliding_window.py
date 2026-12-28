@@ -1,7 +1,7 @@
 """In-process sliding-window rate limiter (per client key).
 
 Good enough for a single API instance. With several replicas, move this to Redis
-(same interface) — see docs/features/v7-scaling-platform.md.
+(same interface).
 """
 
 import threading

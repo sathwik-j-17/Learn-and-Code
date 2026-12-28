@@ -266,10 +266,7 @@ prefer.
 
 ## 9. Longer-Term Roadmap
 
-Engineering-facing version plan, feature specs, dependencies, and
-contribution guide live under [`docs/`](./docs/README.md) — especially
-[`docs/roadmap.md`](./docs/roadmap.md) and
-[`docs/features/`](./docs/features/README.md).
+Engineering docs for what is built live under [`docs/`](./docs/architecture.md).
 
 Summary of the expanded roadmap (includes original ideas plus Instagram
 intake, minimal app, auth, UGC posts, chatbot, and scaling):
