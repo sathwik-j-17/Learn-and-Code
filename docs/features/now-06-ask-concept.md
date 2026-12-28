@@ -74,7 +74,7 @@ No new collection. Use:
 
 - `raw_items` via search
 - `chat_threads` with `mode=concept` and `concept` filled
-- `chat_messages` for the definition and follow-ups
+- `chat_turns` for the definition and follow-ups
 
 ## 6. API
 

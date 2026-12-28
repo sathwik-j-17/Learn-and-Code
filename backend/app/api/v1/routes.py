@@ -4,11 +4,11 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request
 
 from app.adapters.ratelimit import SlidingWindowRateLimiter
 from app.api.deps import CurrentUser, check_origin, get_container, rate_limit_keys
+from app.api.v1.chat import generate_turn
 from app.api.v1.schemas import (
     ChatMessageIn,
     ChatRequest,
     ChatResponse,
-    ChatSourceOut,
     DeepDiveResponse,
     DiscoveryOut,
     FeedItemOut,
@@ -31,7 +31,7 @@ from app.api.v1.schemas import (
     SummarizeResponse,
     UsageResponse,
 )
-from app.application.chat import ChatGenerationError, ChatOutcome
+from app.application.chat_threads import ChatThreadModeError
 from app.application.dto import (
     ItemNotFoundError,
     SummaryBusyError,
@@ -42,7 +42,7 @@ from app.application.list_feed import to_feed_item
 from app.application.search import SearchFilters
 from app.core.container import AppContainer, IngestAlreadyRunningError
 from app.core.scheduler import next_run_time
-from app.domain.entities import ChatMessage, FeedItem, IngestRunRecord, RankedDiscovery, utc_now
+from app.domain.entities import FeedItem, IngestRunRecord, RankedDiscovery, utc_now
 from app.domain.enums import FeedSection, ItemKind
 from app.domain.errors import LlmBudgetExceededError
 from app.domain.user import PublicUser
@@ -458,41 +458,20 @@ async def _chat(
     body_messages: list[ChatMessageIn],
     item_id: str | None,
 ) -> ChatResponse:
+    """Legacy wrapper: ignore client history and append the last user question."""
     check_origin(request)
     container = get_container(request)
     if body_messages[-1].role != "user":
         raise HTTPException(status_code=422, detail="The last message must be from the user")
     if item_id is not None and await container.raw_items.get(item_id) is None:
         raise HTTPException(status_code=404, detail="Item not found")
-    _enforce_limit(container.chat_limiter, request, "chat", user)
-    messages = [ChatMessage(role=m.role, content=m.content) for m in body_messages]
     try:
-        if item_id is None:
-            outcome = await container.study_chat().execute(messages)
-        else:
-            outcome = await container.chat_with_item().execute(item_id, messages)
+        thread = await container.chat_threads().find_or_create_for_ask(user.id, item_id)
     except ItemNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Item not found") from exc
-    except LlmBudgetExceededError as exc:
-        raise _budget_exhausted(exc) from exc
-    except ChatGenerationError as exc:
-        raise HTTPException(
-            status_code=502, detail="The assistant is unavailable right now. Try again shortly."
-        ) from exc
-    return _chat_out(outcome, item_id)
-
-
-def _chat_out(outcome: ChatOutcome, item_id: str | None) -> ChatResponse:
-    return ChatResponse(
-        item_id=item_id,
-        reply=ChatMessageIn(role="assistant", content=outcome.reply.content),
-        model=outcome.reply.model,
-        context_chunks=outcome.context_chunks,
-        follow_ups=outcome.follow_ups,
-        scope=outcome.scope,
-        mode="library" if item_id is None else "post",
-        sources=[ChatSourceOut(**s.__dict__) for s in outcome.sources],
-    )
+    except ChatThreadModeError as exc:
+        raise HTTPException(status_code=422, detail="Unsupported chat mode") from exc
+    return await generate_turn(request, user, thread.id, body_messages[-1].content)
 
 
 @router.get("/api/v1/discoveries/{discovery_id}", response_model=DiscoveryOut)

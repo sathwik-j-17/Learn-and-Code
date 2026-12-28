@@ -1,14 +1,23 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { resetChatStore } from '../chat/chatStore'
+import {
+  memoryCreateChatThread,
+  memoryDeleteChatThread,
+  memoryGetChatThread,
+  memoryListChatThreads,
+  memorySendChatMessage,
+  resetMemoryChatApi,
+  setMemoryChatReply,
+} from '../chat/memoryChatApi'
 import type { Discovery, FeedItem } from '../types/discovery'
 
 const fetchFeed = vi.fn()
 const runPipeline = vi.fn()
 const summarizeItem = vi.fn()
-const studyChat = vi.fn()
-const chatWithItem = vi.fn()
+const sendChatMessage = vi.fn((threadId: string, content: string) =>
+  memorySendChatMessage(threadId, content),
+)
 const logout = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 
 vi.mock('../api/client', () => ({
@@ -18,8 +27,13 @@ vi.mock('../api/client', () => ({
   fetchFeed: (...a: unknown[]) => fetchFeed(...a),
   runPipeline: (...a: unknown[]) => runPipeline(...a),
   summarizeItem: (...a: unknown[]) => summarizeItem(...a),
-  studyChat: (...a: unknown[]) => studyChat(...a),
-  chatWithItem: (...a: unknown[]) => chatWithItem(...a),
+  listChatThreads: (opts?: { mode?: 'library' | 'post'; item_id?: string; q?: string; limit?: number }) =>
+    memoryListChatThreads(opts),
+  createChatThread: (body: { mode: 'post' | 'library'; item_id?: string }) =>
+    memoryCreateChatThread(body),
+  getChatThread: (id: string) => memoryGetChatThread(id),
+  sendChatMessage: (threadId: string, content: string) => sendChatMessage(threadId, content),
+  deleteChatThread: (id: string) => memoryDeleteChatThread(id),
   searchLocal: vi.fn(),
   searchWeb: vi.fn(),
   fetchWebQuota: vi.fn().mockResolvedValue({ quotas: [] }),
@@ -70,7 +84,7 @@ const summary = { id: 's1', summary_30s: 'A short summary of the paper.', catego
 
 const chatReply = (content: string) => ({
   item_id: null,
-  reply: { role: 'assistant', content },
+  reply: { role: 'assistant' as const, content },
   model: 'mock',
   context_chunks: 0,
   sources: [],
@@ -81,9 +95,9 @@ describe('HomePage', () => {
     fetchFeed.mockReset()
     runPipeline.mockReset()
     summarizeItem.mockReset()
-    studyChat.mockReset()
-    chatWithItem.mockReset()
-    resetChatStore()
+    sendChatMessage.mockClear()
+    resetMemoryChatApi()
+    setMemoryChatReply((content) => chatReply(`Answer to ${content}`))
     window.localStorage.clear()
     window.history.replaceState({}, '', '/')
     fetchFeed.mockResolvedValue({ items: [item('a', 'Paper A'), item('b', 'Paper B')], count: 2, section: 'news' })
@@ -98,7 +112,7 @@ describe('HomePage', () => {
     render(<HomePage />)
     expect(await screen.findByText('Paper A')).toBeInTheDocument()
     expect(screen.getByRole('complementary', { name: 'Ask AI' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'What is new in AI today?' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'What is new in AI today?' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Study chat' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Hub radar' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Refresh sources' })).toBeNull()
@@ -123,18 +137,18 @@ describe('HomePage', () => {
 
   it('a question typed in the top box and sent with Ask AI goes to the library assistant', async () => {
     const user = userEvent.setup()
-    studyChat.mockResolvedValue(chatReply('RAG retrieves first, then answers.'))
+    setMemoryChatReply(() => chatReply('RAG retrieves first, then answers.'))
     render(<HomePage />)
     await screen.findByText('Paper A')
     await user.type(screen.getByLabelText('Search posts, models and papers'), 'how does RAG work?')
     await user.click(within(screen.getByRole('search')).getByRole('button', { name: 'Ask AI' }))
     expect(await screen.findByText('RAG retrieves first, then answers.')).toBeInTheDocument()
-    expect(studyChat).toHaveBeenCalledWith([{ role: 'user', content: 'how does RAG work?' }])
+    expect(sendChatMessage).toHaveBeenCalledWith('t1', 'how does RAG work?')
   })
 
   it('opening a card shows its summary with a Summary | Ask AI tab bar; the chat is about that post', async () => {
     const user = userEvent.setup()
-    chatWithItem.mockResolvedValue(chatReply('It is about streaming video.'))
+    setMemoryChatReply(() => chatReply('It is about streaming video.'))
     render(<HomePage />)
     await user.click(await screen.findByText('Paper A'))
     expect(await screen.findByText('A short summary of the paper.')).toBeInTheDocument()
@@ -143,10 +157,8 @@ describe('HomePage', () => {
     await user.click(screen.getByRole('button', { name: 'Ask AI about this post' }))
     expect(screen.getByRole('tab', { name: 'Ask AI' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByText(/About: Paper A/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'What is the main takeaway?' }))
-    expect(chatWithItem).toHaveBeenCalledWith('a', [
-      { role: 'user', content: 'What is the main takeaway?' },
-    ])
+    await user.click(await screen.findByRole('button', { name: 'What is the main takeaway?' }))
+    expect(sendChatMessage).toHaveBeenCalledWith('t1', 'What is the main takeaway?')
     expect(await screen.findByText('It is about streaming video.')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Close' }))

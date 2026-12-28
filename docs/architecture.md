@@ -33,8 +33,10 @@ APScheduler / POST /pipeline/run            GET /api/v1/feed
   canonical URL; refresh metrics)               LLM explain (HF router → Groq → mock),
         |                                       save Discovery (+ tokens, cost)
         v
-  Persist RawItem (status=collected)        Ask → POST /items/{id}/chat (rate-limited)
+  Persist RawItem (status=collected)        Ask → POST /chat/threads/{id}/messages
+                                              → load summary + recent turns for this user
                                               → grounded in the item text (chunked if long)
+                                              → persist one chat_turns document
 ```
 
 ## Core entities
@@ -66,6 +68,7 @@ Generated explanation linked to a raw item, created the first time someone opens
 - `LlmClient` — structured explanations and grounded chat replies
 - `ArticleFetcher` — readable article text, fetched lazily
 - `RawItemRepository` / `DiscoveryRepository` — persistence
+- `ChatThreadRepository` / `ChatTurnRepository` — per-user chat history
 - `Ranker` — score raw items for the feed (no LLM)
 
 ## LLM adapters
@@ -82,7 +85,7 @@ Every call logs provider, model, tokens, latency and estimated USD cost (`llm_ca
 
 ## Frontend
 
-Vite + React + TypeScript. Talks only to the public REST API (`/api/v1/*`). Cards show raw items filtered by type chips (All, Papers, Models, Repos, News); opening one generates the cached explanation with a loading state, then shows progressive depth. A right-hand Ask AI panel (bottom sheet on phones) answers about the opened post or across the library; conversations are kept per scope in the browser tab.
+Vite + React + TypeScript. Talks only to the public REST API (`/api/v1/*`). Cards show raw items filtered by type chips (All, Papers, Models, Repos, News); opening one generates the cached explanation with a loading state, then shows progressive depth. A right-hand Ask AI panel (bottom sheet on phones) answers about the opened post or across the library. `/chats` lists that user’s threads. Conversations are stored per user on the server; the panel and Chats page send only the new question. See [ADR 0005](./adr/0005-server-owned-chat-threads.md).
 
 ### Auth (V2 Layer-1)
 
@@ -103,3 +106,4 @@ Short-lived JWT access + rotating refresh in HttpOnly cookies; password hashes a
 - [ADR 0002 — raw feed, lazy summaries, live sources](./adr/0002-raw-feed-lazy-summaries.md)
 - [ADR 0003 — JWT cookie auth](./adr/0003-jwt-cookie-auth.md)
 - [ADR 0004 — product routes require a session](./adr/0004-product-routes-require-session.md)
+- [ADR 0005 — server-owned chat threads](./adr/0005-server-owned-chat-threads.md)

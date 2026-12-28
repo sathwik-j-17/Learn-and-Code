@@ -13,7 +13,7 @@ Ai_newsletter/
   backend/
     app/
       domain/              entities, enums, ports, hashing
-      application/         use cases (ingest, list feed, summarize, chat)
+      application/         use cases (ingest, list feed, summarize, chat, chat threads, chat context)
       adapters/            collectors, llm, persistence, ranking
       api/v1/              HTTP routes + schemas
       core/                settings, logging, container, database
@@ -23,7 +23,7 @@ Ai_newsletter/
     src/
       api/                 HTTP client
       components/          cards, feed, detail
-      pages/               HomePage
+      pages/               HomePage, ChatsPage
       types/               DTOs
   docker-compose.yml       MongoDB
 ```
@@ -51,14 +51,17 @@ frontend DiscoveryDetail
   → DiscoveryRepository.save
 ```
 
-### Chat with this post
+### Chat with this post or the library
 
 ```text
-frontend ChatPane
-  → POST /api/v1/items/{id}/chat  (adapters/ratelimit)
-  → application/chat.ChatWithItem
-  → build_grounding_context → LlmClient.chat
+frontend ChatPane / AskPanel / ChatsPage
+  → POST /api/v1/chat/threads/{id}/messages  (adapters/ratelimit)
+  → application/chat_threads.ChatThreads
+  → application/chat_context (summary + recent turns) + ChatWithItem or StudyChat
+  → persist one turn in chat_threads / chat_turns
 ```
+
+Legacy `POST /api/v1/chat` and `POST /api/v1/items/{id}/chat` find-or-create the matching thread and append the last user question.
 
 ### Run pipeline
 

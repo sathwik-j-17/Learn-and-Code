@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AuthProvider, useAuth } from './auth/AuthContext'
 import { navigate, viewFromPath, type AuthView } from './auth/path'
+import { ChatsPage } from './pages/ChatsPage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { RegisterPage } from './pages/RegisterPage'
@@ -44,7 +45,7 @@ function AppRoutes() {
       navigate('home')
       return
     }
-    if (!user && view === 'home') {
+    if (!user && (view === 'home' || view === 'chats')) {
       navigate('login')
     }
   }, [loading, user, view])
@@ -55,6 +56,7 @@ function AppRoutes() {
     if (view === 'register') return <RegisterPage />
     return <LoginPage />
   }
+  if (view === 'chats') return <ChatsPage />
   return <HomePage />
 }
 

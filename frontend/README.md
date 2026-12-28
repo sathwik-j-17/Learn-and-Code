@@ -40,12 +40,12 @@ npm run build   # tsc typecheck + Vite build
 src/
   api/           HTTP client (credentials: include)
   auth/          AuthContext, login/refresh API helpers
-  pages/         HomePage, LoginPage, RegisterPage
+  pages/         HomePage, ChatsPage, LoginPage, RegisterPage
   components/    DiscoveryCard (raw card), Feed, FilterChips, Omnibox, ResultsBar, AskPanel,
-                 AskLauncher, DiscoveryDetail (summary on open), ChatPane
-  chat/          per-scope conversation store (sessionStorage), starter questions
+                 AskLauncher, DiscoveryDetail (summary on open), ChatPane, ThreadList
+  chat/          starter questions and relative time helpers
   hooks/         useSearch
-  pages/         HomePage (header, type chips, feed, right-hand Ask AI / post panel)
+  pages/         HomePage (header, type chips, feed, right-hand Ask AI / post panel); /chats for history
   types/         FeedItem, Discovery, chat DTOs
   test/          Vitest setup
 ```

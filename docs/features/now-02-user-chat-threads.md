@@ -1,6 +1,6 @@
 # Slice 2 — Per-user chat threads, history, and context
 
-**Status:** `planned`  
+**Status:** `done`  
 **Depends on:** [Slice 1 — mandatory login](./now-01-mandatory-login.md)  
 **Next:** [Slice 3 — bookmarks](./now-03-bookmarks.md)  
 **Plan index:** [now-implementation-plan.md](./now-implementation-plan.md)
@@ -37,7 +37,7 @@ Ask-paper and ask-concept (slices 5–6) will create threads in this same store.
 
 | Mode | When | Identity |
 |---|---|---|
-| `library` | Ask AI with no post, or “All posts” | Many threads per user. “New chat” creates one. |
+| `library` | Ask AI with no post, or “All posts” | Many threads per user. A thread is written on the first question. |
 | `post` | Ask about the opened item | **One** thread per `(user_id, item_id)` |
 | `paper` | Slice 5 | One thread per `(user_id, item_id)` after the paper is stored as an item |
 | `concept` | Slice 6 | One thread per ask; follow-ups stay on that thread |
@@ -85,19 +85,20 @@ Keep the current engines in `backend/app/application/chat.py`. Change only where
 |---|---|---|
 | Safety pre-filter + Prompt Guard | Latest user question | Unchanged |
 | Post grounding | Item extract / full text, chunked against the **latest** question | ~10_000 chars, top chunks as today |
-| Library grounding | Retrieve using the last **two** user questions in the thread | `study_chat_pool_size` / `study_chat_top_k` |
-| Dialogue | Messages already stored on **this thread** | Last `MAX_HISTORY_MESSAGES` (8), including the new user turn |
+| Library grounding | Retrieve from the latest question, plus the previous question only when the new one looks like a follow-up | `study_chat_pool_size` / `study_chat_top_k` |
+| Dialogue | Summary + leftover questions + recent turns on **this thread** | Token budget (~1,500 recent tokens), always the last 2 turns |
 | New question | Request `content` | 1–2000 chars |
 
 Rules:
 
-- Stored history may be longer than 8 so the UI can show the conversation.
-- The LLM prompt uses only the last 8 messages. Older turns stay visible in the UI and stay out of the prompt.
+- Stored history keeps every turn so the UI can show the conversation.
+- The LLM prompt uses a running summary, leftover unsummarised questions, and recent turns within a token budget. Past `[n]` citations are stripped.
 - Follow-up chips come from the latest assistant turn, same as today.
-- Post chat still injects the article as the primary source every turn. Do not paste the article into `chat_messages`.
+- Post chat still injects the article as the primary source every turn. Do not paste the article into `chat_turns`.
 - Library chat still retrieves public radar items only. Do not retrieve another user’s bookmarks or chats.
+- Library search adds the previous question only when the new one looks like a follow-up.
 
-If a thread grows past 100 stored messages, keep storing; still send only the last 8 to the model. Summarizing old turns is later work.
+A background summary job runs after a reply in long threads, at most once per 4 turns. Short chats cost nothing extra. The summary is a cache; raw turns stay the record.
 
 ### 3.5 Persistence timing
 
@@ -117,12 +118,12 @@ If the LLM fails (502) or the budget is exhausted (503):
 
 ### 3.7 History UI
 
-- History list: title, mode, updated time
-- Open a thread → load messages from the server
-- Post scope: resolve or create the single post thread for that item
+- `/chats` lists Pinned / Today / Yesterday / Previous 7 days / Older, with search, rename, pin and delete
+- Open a thread → load turns from the server
+- Post scope: look up the single post thread for that item; create it on the first question
 - Library scope: open the latest library thread, or create one on first ask
-- “New chat” on library creates an empty `library` thread
-- Delete thread: optional in this slice; if skipped, say so in the PR. Prefer including delete — it is a small, useful control
+- Ask panel: New chat, the 5 most recent chats, and Open in Chats
+- Phone: list first, then the conversation full screen with a back button
 
 ## 4. Non-functional
 
@@ -141,8 +142,13 @@ id
 user_id
 mode                  # library | post | paper | concept
 item_id               # set for post / paper; empty otherwise
+item_title            # post title for the history label
 concept               # set for concept; empty otherwise
-title                 # first user question, trimmed to ~80 chars
+title                 # first user question, trimmed to ~80 chars, or a later rename
+pinned
+last_seq
+summary               # rebuildable model cache; raw turns stay the record
+summary_through_seq
 created_at
 updated_at
 message_count
@@ -150,29 +156,35 @@ message_count
 
 Indexes:
 
-- `(user_id, updated_at desc)` — history list
+- `(user_id, pinned desc, updated_at desc)` — history list
 - unique `(user_id, mode, item_id)` **only when** `mode` is `post` or `paper` and `item_id` is set  
   Implement as a partial unique index, or enforce in the application with a find-or-create.
 
-### `chat_messages`
+### `chat_turns`
 
 ```text
 id
 thread_id
 user_id
-role                  # user | assistant
-content               # max 2000 for user; assistant may be longer after generation
-sources[]             # { n, item_id, title, url, source_name } on assistant turns
+seq
+client_id
+question
+answer
+sources[]             # { n, item_id, title, url, source_name }
 follow_ups[]
 scope                 # in | out | unsafe
 model
+input_tokens
+output_tokens
 created_at
 ```
 
 Indexes:
 
-- `(thread_id, created_at)`
-- `(user_id, thread_id)`
+- unique `(thread_id, seq)`
+- unique `(thread_id, client_id)`
+- `(user_id, thread_id, seq)`
+- text `(user_id, question, answer)` scoped to the owner
 
 Register both documents in `backend/app/core/database.py`. Add in-memory fakes for tests, same pattern as users.
 
@@ -182,11 +194,13 @@ All routes require `CurrentUser`. Mutating routes use the Origin check from slic
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/v1/chat/threads` | List my threads, newest first. Query: `mode` optional, `limit` default 30 |
+| GET | `/api/v1/chat/threads` | List my threads. Query: `mode`, `item_id`, `q`, `cursor`, `limit`. Hides empty threads. |
 | POST | `/api/v1/chat/threads` | Create `{ "mode": "library" }` or `{ "mode": "post", "item_id": "..." }` |
-| GET | `/api/v1/chat/threads/{id}` | Thread metadata + messages (oldest first) |
-| POST | `/api/v1/chat/threads/{id}/messages` | `{ "content": "..." }` → generate, persist, return reply |
-| DELETE | `/api/v1/chat/threads/{id}` | Delete my thread and its messages |
+| GET | `/api/v1/chat/threads/{id}` | Latest 30 turns. `before` loads older ones. |
+| PATCH | `/api/v1/chat/threads/{id}` | Rename or pin |
+| POST | `/api/v1/chat/threads/{id}/messages` | `{ "content": "...", "client_id": "..." }` → generate, persist, return reply |
+| DELETE | `/api/v1/chat/threads/{id}` | Delete my thread and its turns |
+| DELETE | `/api/v1/chat/threads` | Clear all of my chat history |
 
 ### Create thread
 
@@ -209,15 +223,14 @@ thread_id
 
 ## 7. UI / UX
 
-Ask panel stays the same visually, with two additions:
-
-- Library history control (list of recent library chats + New chat)
-- On open, load the server thread instead of `sessionStorage`
+- `/chats` is the history page: New chat, search, grouped threads, rename, pin, delete
+- Ask panel: New chat, the 5 most recent chats, and Open in Chats
+- Shared `ChatPane` groups each question with its answer, collapses sources, and can load earlier turns
 
 Behaviour:
 
 - First library question with no thread: create thread, then send
-- Opening a post’s Ask tab: load that post thread (empty if none)
+- Opening a post’s Ask tab: look up that post thread; create it on the first question
 - Follow-up chips still send a new question on the same thread
 - Failed send restores the draft
 - `sessionStorage` chat keys can be ignored after this slice; do not merge old tab history into Mongo
@@ -230,27 +243,22 @@ Suggested files (match existing layers):
 
 | Concern | Location |
 |---|---|
-| Entities | `backend/app/domain/chat.py` (thread + message) |
-| Ports | `ChatThreadRepository`, `ChatMessageRepository` in `domain/ports.py` |
-| Use cases | `backend/app/application/chat_threads.py` — list, get, create, append+generate, delete |
+| Entities | `backend/app/domain/chat.py` (thread + turn) |
+| Ports | `ChatThreadRepository`, `ChatTurnRepository` in `domain/ports.py` |
+| Context | `backend/app/application/chat_context.py` — token budget, citation strip, follow-up detection |
+| Use cases | `backend/app/application/chat_threads.py` — list, get, create, append+generate, patch, delete |
 | Persistence | Beanie documents + Mongo repos; in-memory fakes |
 | HTTP | `backend/app/api/v1/chat.py` (new router) rather than growing `routes.py` further |
 | Container | Wire repos + thread service |
 
-`append+generate` should call existing `ChatWithItem.execute` / `StudyChat.execute` with:
-
-```text
-history_from_db[-7:] + [new user message]
-```
-
-so the engines still see at most 8 messages and still require the last turn to be `user`.
+`append+generate` builds a token-budgeted dialogue (summary, leftover questions, recent turns, new question) and passes it to `ChatWithItem.execute` / `StudyChat.execute`.
 
 ### Frontend
 
 | File | Change |
 |---|---|
 | `frontend/src/api/client.ts` | Thread list/get/create/send/delete |
-| `frontend/src/chat/chatStore.ts` | Stop treating sessionStorage as source of truth |
+| `frontend/src/pages/ChatsPage.tsx` | Thread sidebar, search, rename, pin, delete |
 | `frontend/src/components/ChatPane.tsx` | Load thread, send `{ content }` |
 | `frontend/src/components/AskPanel.tsx` | History + new chat for library |
 | Tests | Chat pane loads server history; send does not post the full transcript |
@@ -260,7 +268,7 @@ so the engines still see at most 8 messages and still require the last turn to b
 - Update [docs/safety.md](../safety.md): chat history is per-user; isolation rules
 - Update architecture chat flow
 - Update code map
-- Add ADR 0005 if we want a lasting record: “chat transcripts are server-owned; model context is last 8 turns + fresh grounding”
+- ADR 0005: chat transcripts are server-owned; model context is summary + recent turns + fresh grounding
 
 ## 9. Test plan
 
@@ -271,7 +279,7 @@ so the engines still see at most 8 messages and still require the last turn to b
 
 **Context**
 
-- After 10 turns, the LLM fake receives only the last 8 messages
+- After many turns, the LLM fake receives a token-budgeted window; a fact from turn 1 is still available through the summary or leftover questions
 - Post chat still includes article grounding (existing chat tests)
 - Library follow-up “and its license?” still uses the previous user question for retrieval
 
@@ -293,20 +301,20 @@ so the engines still see at most 8 messages and still require the last turn to b
 
 ## 10. Exit criteria
 
-- [ ] Chat requires login
-- [ ] UI sends only the new question; server stores the transcript
-- [ ] History survives reload and a second browser session for the same user
-- [ ] Model context is last 8 messages + fresh grounding
-- [ ] Post chat is one thread per user per item
-- [ ] Library chat supports history and new chat
-- [ ] Cross-user access returns 404
-- [ ] Safety layers still run on the latest question
-- [ ] `docs/safety.md` describes per-user chat memory
+- [x] Chat requires login
+- [x] UI sends only the new question; server stores the transcript
+- [x] History survives reload and a second browser session for the same user
+- [x] Model context is summary + recent turns + fresh grounding
+- [x] Post chat is one thread per user per item
+- [x] Library chat supports history and new chat
+- [x] Cross-user access returns 404
+- [x] Safety layers still run on the latest question
+- [x] `docs/safety.md` describes per-user chat memory
 
 ## 11. Out of scope
 
 - Streaming tokens
-- Summarizing old turns into a rolling memory
+- Streaming replies, memory shared across chats, branching, shared links, automatic deletion of old chats
 - Sharing threads
 - Ask-paper / ask-concept (slices 5–6)
 - Indexing chat logs into search

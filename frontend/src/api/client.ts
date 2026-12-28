@@ -1,6 +1,10 @@
 import type {
   ChatMessage,
   ChatResponse,
+  ChatThread,
+  ChatThreadDetail,
+  ChatThreadList,
+  ChatThreadMode,
   DeepDiveResponse,
   FeedFilter,
   FeedResponse,
@@ -196,6 +200,84 @@ export function studyChat(messages: ChatMessage[]): Promise<ChatResponse> {
     method: 'POST',
     body: JSON.stringify({ messages }),
   })
+}
+
+export function listChatThreads(opts?: {
+  mode?: ChatThreadMode
+  item_id?: string
+  q?: string
+  cursor?: string
+  limit?: number
+}): Promise<ChatThreadList> {
+  const params = new URLSearchParams({ limit: String(opts?.limit ?? 30) })
+  if (opts?.mode) params.set('mode', opts.mode)
+  if (opts?.item_id) params.set('item_id', opts.item_id)
+  if (opts?.q) params.set('q', opts.q)
+  if (opts?.cursor) params.set('cursor', opts.cursor)
+  return request<ChatThreadList>('/api/v1/chat/threads?' + params.toString())
+}
+
+export function createChatThread(body: {
+  mode: ChatThreadMode
+  item_id?: string
+}): Promise<ChatThread> {
+  return request<ChatThread>('/api/v1/chat/threads', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function getChatThread(
+  id: string,
+  opts?: { before?: number; limit?: number },
+): Promise<ChatThreadDetail> {
+  const params = new URLSearchParams()
+  if (opts?.before) params.set('before', String(opts.before))
+  if (opts?.limit) params.set('limit', String(opts.limit))
+  const query = params.toString()
+  return request<ChatThreadDetail>(
+    `/api/v1/chat/threads/${encodeURIComponent(id)}${query ? `?${query}` : ''}`,
+  )
+}
+
+function newClientId(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
+  return `c${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
+/** Send only the new question; the server loads history for this thread. */
+export function sendChatMessage(
+  threadId: string,
+  content: string,
+  clientId = newClientId(),
+): Promise<ChatResponse> {
+  return request<ChatResponse>(
+    `/api/v1/chat/threads/${encodeURIComponent(threadId)}/messages`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ content, client_id: clientId }),
+    },
+  )
+}
+
+export function patchChatThread(
+  id: string,
+  body: { title?: string; pinned?: boolean },
+): Promise<ChatThread> {
+  return request<ChatThread>(`/api/v1/chat/threads/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
+}
+
+export function deleteChatThread(id: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/api/v1/chat/threads/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function clearChatThreads(): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/api/v1/chat/threads', { method: 'DELETE' })
 }
 
 export function runPipeline(): Promise<PipelineRunResponse> {

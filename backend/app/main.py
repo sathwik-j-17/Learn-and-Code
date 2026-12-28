@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.auth import router as auth_router
+from app.api.v1.chat import router as chat_router
 from app.api.v1.routes import router
 from app.core.container import build_container
 from app.core.database import init_db
@@ -54,6 +55,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(router)
+    app.include_router(chat_router)
     app.include_router(auth_router)
     # Registered last so it can never shadow an API route.
     if mount_frontend(app, resolve_dist_dir(settings.frontend_dist_dir)):

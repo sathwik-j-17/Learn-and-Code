@@ -55,10 +55,21 @@ class LlmRouter(FallbackLlmClient):
         estimate = (len(item_text(item)) + 3000) // CHARS_PER_TOKEN + self._summary_out
         return await self._route("summary", lambda c: c.explain(item), estimate)
 
-    async def chat(self, system_prompt: str, messages: Sequence[ChatMessage]) -> ChatReply:
+    async def chat(
+        self,
+        system_prompt: str,
+        messages: Sequence[ChatMessage],
+        *,
+        cool_down_on_limit: bool = True,
+    ) -> ChatReply:
         chars = len(system_prompt) + sum(len(m.content) for m in messages)
         estimate = chars // CHARS_PER_TOKEN + self._chat_out
-        return await self._route("chat", lambda c: c.chat(system_prompt, messages), estimate)
+        return await self._route(
+            "chat",
+            lambda c: c.chat(system_prompt, messages),
+            estimate,
+            cool_down_on_limit=cool_down_on_limit,
+        )
 
     def cooling_down(self) -> list[str]:
         now = self._clock()
@@ -69,7 +80,11 @@ class LlmRouter(FallbackLlmClient):
         ]
 
     async def _route(
-        self, op: str, call: Callable[[Any], Awaitable[Any]], estimate: int
+        self,
+        op: str,
+        call: Callable[[Any], Awaitable[Any]],
+        estimate: int,
+        cool_down_on_limit: bool = True,
     ) -> Any:  # noqa: ANN401
         if self.budget is not None:
             await self.budget.reserve(estimate)
@@ -87,7 +102,7 @@ class LlmRouter(FallbackLlmClient):
             except Exception as exc:  # noqa: BLE001
                 last = exc
                 limited = find_rate_limit(exc)
-                if limited is not None:
+                if limited is not None and cool_down_on_limit:
                     wait = limited.retry_after or self._default_cooldown
                     self._cooldown_until[index] = self._clock() + min(
                         max(wait, 1.0), MAX_COOLDOWN_SECONDS

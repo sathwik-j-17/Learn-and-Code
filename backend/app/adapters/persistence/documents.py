@@ -157,6 +157,72 @@ class UserDocument(Document):
         indexes = [IndexModel([("email", 1)], unique=True)]
 
 
+class ChatThreadDocument(Document):
+    """One conversation owned by a user. ``item_id`` is set for post and paper threads.
+
+    ``summary`` is a rebuildable cache for the model. The turns themselves stay word for word.
+    """
+
+    user_id: str
+    mode: str
+    item_id: str = ""
+    item_title: str = ""
+    concept: str = ""
+    title: str = ""
+    pinned: bool = False
+    last_seq: int = 0
+    summary: str = ""
+    summary_through_seq: int = 0
+    created_at: datetime
+    updated_at: datetime
+    message_count: int = 0
+
+    class Settings:
+        name = "chat_threads"
+        indexes = [
+            IndexModel([("user_id", 1), ("pinned", -1), ("updated_at", -1)]),
+            IndexModel(
+                [("user_id", 1), ("mode", 1), ("item_id", 1)],
+                unique=True,
+                partialFilterExpression={
+                    "mode": {"$in": ["post", "paper"]},
+                    "item_id": {"$gt": ""},
+                },
+            ),
+        ]
+
+
+class ChatTurnDocument(Document):
+    """One stored question and answer. Article text, retrieved chunks and prompts stay out."""
+
+    thread_id: str
+    user_id: str
+    seq: int
+    client_id: str
+    question: str
+    answer: str
+    sources: list[dict] = Field(default_factory=list)
+    follow_ups: list[str] = Field(default_factory=list)
+    scope: str = "in"
+    model: str = ""
+    input_tokens: int = 0
+    output_tokens: int = 0
+    created_at: datetime
+
+    class Settings:
+        name = "chat_turns"
+        indexes = [
+            IndexModel([("thread_id", 1), ("seq", 1)], unique=True),
+            IndexModel([("thread_id", 1), ("client_id", 1)], unique=True),
+            IndexModel([("user_id", 1), ("thread_id", 1), ("seq", 1)]),
+            IndexModel(
+                [("user_id", 1), ("question", TEXT), ("answer", TEXT)],
+                name="chat_turns_text",
+                default_language="english",
+            ),
+        ]
+
+
 class RefreshTokenDocument(Document):
     """Opaque refresh token: cookie value is never stored, only ``token_hash``."""
 

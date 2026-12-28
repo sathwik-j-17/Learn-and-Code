@@ -13,9 +13,13 @@ from app.adapters.llm import UsageTracker, build_llm_client
 from app.adapters.llm.prompt_guard import GroqPromptGuard
 from app.adapters.llm.prompts import PROMPT_VERSION
 from app.adapters.persistence import (
+    InMemoryChatThreadRepository,
+    InMemoryChatTurnRepository,
     InMemoryIngestRunRepository,
     InMemoryRefreshTokenRepository,
     InMemoryUserRepository,
+    MongoChatThreadRepository,
+    MongoChatTurnRepository,
     MongoDiscoveryRepository,
     MongoEmbeddingStore,
     MongoIngestRunRepository,
@@ -32,6 +36,7 @@ from app.adapters.search.live import LiveSource
 from app.adapters.search.tavily import TavilySearch
 from app.application.auth import AuthService
 from app.application.chat import ChatWithItem, StudyChat
+from app.application.chat_threads import ChatThreads
 from app.application.dto import PipelineRunResult
 from app.application.embeddings import EmbedPending, SemanticSearch, VectorIndex
 from app.application.ingest import RunIngest
@@ -46,6 +51,8 @@ from app.core.settings import Settings, get_settings
 from app.domain.entities import CollectedItem, IngestRunRecord, utc_now
 from app.domain.ports import (
     ArticleFetcher,
+    ChatThreadRepository,
+    ChatTurnRepository,
     Collector,
     DiscoveryRepository,
     Embedder,
@@ -98,6 +105,10 @@ class AppContainer:
     vector_index: VectorIndex | None = None
     users: UserRepository = field(default_factory=InMemoryUserRepository)
     refresh_tokens: RefreshTokenRepository = field(default_factory=InMemoryRefreshTokenRepository)
+    chat_thread_store: ChatThreadRepository = field(default_factory=InMemoryChatThreadRepository)
+    chat_turn_store: ChatTurnRepository = field(default_factory=InMemoryChatTurnRepository)
+    chat_jobs: set[asyncio.Task] = field(default_factory=set, repr=False)
+    chat_busy: set[str] = field(default_factory=set, repr=False)
     token_service: TokenService | None = None
     password_hasher: PasswordHasher | None = None
     refresh_codec: RefreshTokenCodec | None = None
@@ -292,6 +303,18 @@ class AppContainer:
             top_k=self.settings.study_chat_top_k,
         )
 
+    def chat_threads(self) -> ChatThreads:
+        return ChatThreads(
+            threads=self.chat_thread_store,
+            turns=self.chat_turn_store,
+            raw_items=self.raw_items,
+            chat_with_item=self.chat_with_item(),
+            study_chat=self.study_chat(),
+            llm=self.llm,
+            jobs=self.chat_jobs,
+            busy=self.chat_busy,
+        )
+
     def embed_pending(self) -> EmbedPending:
         assert self.embedder and self.embedding_store and self.vector_index
         return EmbedPending(
@@ -411,6 +434,8 @@ def build_container(settings: Settings | None = None) -> AppContainer:
         ingest_runs=MongoIngestRunRepository(),
         users=MongoUserRepository(),
         refresh_tokens=MongoRefreshTokenRepository(),
+        chat_thread_store=MongoChatThreadRepository(),
+        chat_turn_store=MongoChatTurnRepository(),
         llm=build_llm_client(cfg, usage, ledger=ledger),
         usage=usage,
         ranker=CompositeRanker(),
