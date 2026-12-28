@@ -20,8 +20,6 @@ class Settings(BaseSettings):
     mongodb_db: str = "ai_knowledge_radar"
     # `production` refuses the public JWT default and requires Secure cookies.
     app_env: Literal["dev", "production"] = "dev"
-    # Render injects RENDER=true; treat that as production even if APP_ENV is unset.
-    render: bool = False
 
     # LLM (used only on demand: summary on first open, chat). See docs/adr/0002.
     use_mock_llm: bool = True
@@ -98,7 +96,7 @@ class Settings(BaseSettings):
     ingest_interval_minutes: int = 60
     scheduler_run_on_startup: bool = True
     # Minimum minutes between collections of a slow source, "name=minutes,...". Sources not
-    # listed run on every trigger (hourly via GitHub Actions). `?force=true` ignores this.
+    # listed run on every trigger (scheduler or POST /pipeline/run). `?force=true` ignores this.
     source_min_interval_minutes: str = (
         "arxiv=180,hf_daily_papers=180,github_search=180,"
         "hf_trending_models=180,hf_trending_datasets=180,hf_trending_spaces=180"
@@ -114,7 +112,7 @@ class Settings(BaseSettings):
     refresh_ttl_days: int = 14
     access_cookie_name: str = "radar_access"
     refresh_cookie_name: str = "radar_refresh"
-    # Secure cookies require HTTPS. Leave false for local HTTP; true on Render.
+    # Secure cookies require HTTPS. Leave false for local HTTP; true on HTTPS.
     session_cookie_secure: bool = False
     auth_rate_limit_per_minute: int = 10
     auth_refresh_rate_limit_per_minute: int = 30
@@ -195,7 +193,7 @@ class Settings(BaseSettings):
 
     @property
     def is_production(self) -> bool:
-        return self.app_env == "production" or self.render
+        return self.app_env == "production"
 
     @model_validator(mode="after")
     def _enforce_production_auth(self) -> "Settings":
@@ -204,11 +202,11 @@ class Settings(BaseSettings):
         secret = self.jwt_secret.strip()
         if secret == DEV_JWT_SECRET or len(secret) < 32:
             raise ValueError(
-                "JWT_SECRET must be a long random value when APP_ENV=production or RENDER=true"
+                "JWT_SECRET must be a long random value when APP_ENV=production"
             )
         if not self.session_cookie_secure:
             raise ValueError(
-                "SESSION_COOKIE_SECURE must be true when APP_ENV=production or RENDER=true"
+                "SESSION_COOKIE_SECURE must be true when APP_ENV=production"
             )
         return self
 

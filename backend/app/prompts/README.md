@@ -31,7 +31,7 @@ User message text.
   start the message sections. Any other HTML comment is an editor note and is stripped.
 - Rendering is strict (missing or undeclared variable raises `PromptError`) and single
   pass (text inserted for a variable is never re-expanded, so article text is safe).
-- Files ship inside the Docker image because they sit under `backend/app`.
+- Prompt files live under `backend/app`, so they are packaged with the backend.
 
 ## Changing a prompt
 

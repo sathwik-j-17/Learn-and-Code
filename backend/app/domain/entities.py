@@ -198,7 +198,7 @@ class IngestRunRecord:
     """
 
     id: str
-    trigger: str  # "api" (GitHub Actions / manual) | "scheduler" (in-app APScheduler)
+    trigger: str  # "api" (manual or external trigger) | "scheduler" (in-app APScheduler)
     started_at: datetime
     finished_at: datetime
     duration_ms: int
