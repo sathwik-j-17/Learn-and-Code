@@ -1,15 +1,15 @@
-# Code map (current → future)
+# Code map
 
 Helps engineers find the right place to change code without breaking layer boundaries.
 
 ## Repository layout
 
 ```text
-Ai_newsletter/
+Learn-and-Code/
   README.md
   ai_knowledge_radar_project_overview.md
   research/
-  docs/                    ← you are here (product + engineering docs)
+  docs/                    ← you are here (engineering docs)
   backend/
     app/
       domain/              entities, enums, ports, hashing
@@ -108,37 +108,14 @@ core/scheduler (APScheduler) or POST /api/v1/pipeline/run (X-Pipeline-Token)
   → Collector(s) (adapters/collectors) → RawItemRepository
 ```
 
-## Where to extend by version
+## Where to extend
 
-| Version | Prefer touching | Avoid |
+| Area | Prefer touching | Avoid |
 |---|---|---|
-| V1 live collectors | `adapters/collectors/*` (+ `LIVE_SOURCES` in `__init__.py`), fixtures in `tests/fixtures/` | Putting HTTP scrape code in routers |
-| V2 auth | `domain/user.py`, `application/auth.py`, `adapters/auth/`, `adapters/persistence/users.py`, `api/v1/auth.py`, `frontend/src/auth/` | Checking passwords inside React only; JWT in localStorage |
-| V2 personalization | `adapters/ranking` + user state repo | Hardcoding user ids in collectors |
-| V3 PWA | `frontend/` manifest/SW, optional devices API | Duplicating ranking in the service worker |
-| V4 reel/UGC | new ports `ReelExtractor`, `ExplainSubmission`, moderation use cases | Scraping IG inside LLM client |
-| V5 chat/RAG | extend `application/chat` (per-post chat exists), embeddings + vector adapters | Calling vector DB from React |
-| V6 trends | batch workers + `application/trends` | Computing clusters inside `GET /feed` |
-| V7 scale | `JobEnqueuer` port, workers package | Long LLM calls on API event loop |
-
-## Ports to add (planned)
-
-| Port | Version | Responsibility |
-|---|---|---|
-| `UserRepository` | V2 | Users + prefs |
-| `RefreshTokenRepository` | V2 | Opaque refresh-token hashes; atomic consume |
-| `TokenService` | V2 | Issue/verify access JWT |
-| `PasswordHasher` | V2 | Argon2id hash/verify |
-| `RefreshTokenCodec` | V2 | Mint and hash opaque refresh tokens |
-| `DeviceRepository` | V3 | Push subscriptions |
-| `ReelExtractor` | V4 | Media metadata/transcript |
-| `ModerationService` | V4 | Approve/hide/report |
-| `Embedder` | V5 | Vectorize text |
-| `ChunkRepository` | V5 | Similarity search |
-| `PaperIngestor` | V5 | arXiv/HF intake |
-| `JobEnqueuer` | V4/V7 | Async work |
-| `TrendRepository` | V6 | Topic snapshots |
-| `BriefingGenerator` | V6 | Personalized briefs |
+| Live collectors | `adapters/collectors/*` (+ `LIVE_SOURCES` in `__init__.py`), fixtures in `tests/fixtures/` | Putting HTTP scrape code in routers |
+| Auth | `domain/user.py`, `application/auth.py`, `adapters/auth/`, `adapters/persistence/users.py`, `api/v1/auth.py`, `frontend/src/auth/` | Checking passwords inside React only; JWT in localStorage |
+| Personalization | `adapters/ranking` + user state repo | Hardcoding user ids in collectors |
+| Chat and search | `application/` chat use cases, `adapters/embeddings` | Calling search or vector stores directly from React |
 
 ## Testing map
 
@@ -160,7 +137,6 @@ core/scheduler (APScheduler) or POST /api/v1/pipeline/run (X-Pipeline-Token)
 | `SCHEDULER_ENABLED`, `INGEST_INTERVAL_MINUTES`, `PIPELINE_TOKEN` | ops |
 | `CHAT_RATE_LIMIT_*`, `SUMMARY_RATE_LIMIT_PER_MINUTE`, `TRUST_PROXY_HEADERS`, `FEED_MAX_PER_SOURCE`, `ARTICLE_FETCH_*` | API guards / feed |
 | `VITE_API_URL` | frontend client |
-| `APP_ENV`, `JWT_SECRET`, `JWT_ACCESS_TTL_MINUTES`, `REFRESH_TTL_DAYS`, `ACCESS_COOKIE_NAME`, `REFRESH_COOKIE_NAME`, `SESSION_COOKIE_SECURE`, `AUTH_RATE_LIMIT_PER_MINUTE`, `AUTH_REFRESH_RATE_LIMIT_PER_MINUTE`, `REFRESH_REUSE_GRACE_SECONDS`, `AUTH_PASSWORD_MIN_LENGTH` | V2 Layer-1 auth |
-| Future: `VAPID_*`, `REDIS_URL`, `META_*` | V3+ |
+| `APP_ENV`, `JWT_SECRET`, `JWT_ACCESS_TTL_MINUTES`, `REFRESH_TTL_DAYS`, `ACCESS_COOKIE_NAME`, `REFRESH_COOKIE_NAME`, `SESSION_COOKIE_SECURE`, `AUTH_RATE_LIMIT_PER_MINUTE`, `AUTH_REFRESH_RATE_LIMIT_PER_MINUTE`, `REFRESH_REUSE_GRACE_SECONDS`, `AUTH_PASSWORD_MIN_LENGTH` | Auth |
 
-Keep secrets in `.env` only; document keys in `.env.example` and [dependencies.md](../dependencies.md).
+Keep secrets in `.env` only; document keys in `.env.example`.

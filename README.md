@@ -86,29 +86,21 @@ Open http://localhost:5173 — to collect, open it once as http://localhost:5173
 ```text
 backend/     FastAPI app (domain → application → adapters → api)
 frontend/    React + Vite discovery feed
-docs/        Architecture, NFRs, ADRs
+docs/        Architecture, code map, search, chat safety, ADRs
 research/    Competitive and pipeline research
 ```
 
 ## Documentation
 
-Engineers: start at **[docs/README.md](./docs/README.md)** (reading order).
-
 | Doc | Purpose |
 |---|---|
-| [End goal / final product](./docs/vision-end-state.md) | What “done” looks like |
-| [SOW & MVP](./docs/sow-mvp.md) | Statement of Work, MVP in/out, acceptance |
-| [Initial requirements](./docs/requirements.md) | FR/NFR baseline for alignment |
-| [Concept & app flows](./docs/app-flow.md) | User journeys + system pipelines |
-| [Roadmap](./docs/roadmap.md) | V1–V7 plan |
-| [Feature specs](./docs/features/README.md) | Detailed requirements per version |
-| [Contributing](./docs/contributing.md) | How to ship changes safely |
-| [Dependencies](./docs/dependencies.md) | Current + planned vendors/libs |
-| [Code map](./docs/engineering/code-map.md) | Where to extend the codebase |
+| [Architecture](./docs/architecture.md) | Layers, entities, data flow |
+| [Code map](./docs/code-map.md) | Where to extend the codebase |
+| [Search](./docs/search.md) | Local, meaning-based and web search |
+| [Chat safety](./docs/safety.md) | Scope and safety layers for chat |
+| [ADRs](./docs/adr/) | Lasting design decisions |
 | [Product overview](./ai_knowledge_radar_project_overview.md) | Original vision & principles |
 | [Research findings](./research/v1_research_findings.md) | Competitor and pipeline research |
-| [Architecture](./docs/architecture.md) | Layers, entities, data flow |
-| [NFRs](./docs/nfrs.md) | Reliability, security, cost, testability |
 | [Backend README](./backend/README.md) | Backend install / run / test |
 | [Frontend README](./frontend/README.md) | Frontend install / run / test |
 

@@ -6,7 +6,7 @@ Accepted — 2026-12-28
 
 ## Context
 
-Readers could only open papers the scheduler had collected. Slice 5 lets a signed-in reader paste an arXiv id or URL and get the same card, summary and saved conversation. Slice 6 adds a concept action that returns a short cited definition and related radar items, then keeps that conversation.
+Readers could only open papers the scheduler had collected. Ask this paper lets a signed-in reader paste an arXiv id or URL and get the same card, summary and saved conversation. Ask this concept returns a short cited definition and related radar items, then keeps that conversation.
 
 ## Decision
 
