@@ -5,7 +5,7 @@ Helps engineers find the right place to change code without breaking layer bound
 ## Repository layout
 
 ```text
-Learn-and-Code/
+ai-knowledge-radar/
   README.md
   ai_knowledge_radar_project_overview.md
   research/
