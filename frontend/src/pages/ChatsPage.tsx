@@ -6,6 +6,7 @@ import {
   listChatThreads,
   patchChatThread,
 } from '../api/client'
+import { isItemThread } from '../ask/intent'
 import { navigate, navigateChats, navigateHomePost, threadIdFromPath } from '../auth/path'
 import { useAuth } from '../auth/AuthContext'
 import { ChatPane } from '../components/ChatPane'
@@ -158,7 +159,7 @@ export function ChatsPage() {
                 Back
               </button>
             ) : null}
-            {current?.mode === 'post' && current.item_id ? (
+            {current && isItemThread(current.mode) && current.item_id ? (
               <p className="chats__post-link">
                 <button
                   type="button"
@@ -169,9 +170,13 @@ export function ChatsPage() {
                 </button>
               </p>
             ) : null}
+            {current?.mode === 'concept' ? (
+              <p className="chats__post-link muted">Concept: {current.concept || current.title}</p>
+            ) : null}
             <ChatPane
               key={`${threadId ?? 'new'}-${pane}`}
-              itemId={current?.mode === 'post' ? current.item_id ?? undefined : undefined}
+              itemId={isItemThread(current?.mode) ? current?.item_id ?? undefined : undefined}
+              itemMode={current?.mode === 'paper' ? 'paper' : 'post'}
               threadId={threadId}
               heading={current?.title || (threadId ? 'Chat' : 'New chat')}
               onThreadReady={(id) => {

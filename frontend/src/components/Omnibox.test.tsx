@@ -24,14 +24,18 @@ const item = { id: 'a', title: 'Llama 4' } as FeedItem
 function Harness({
   onResults,
   onAsk,
+  onAskPaper,
+  onAskConcept,
 }: {
   onResults: (items: FeedItem[]) => void
   onAsk: (q: string) => void
+  onAskPaper?: (q: string) => Promise<boolean>
+  onAskConcept?: (q: string) => Promise<boolean>
 }) {
   const search = useSearch(onResults, () => {})
   return (
     <>
-      <Omnibox search={search} onAsk={onAsk} />
+      <Omnibox search={search} onAsk={onAsk} onAskPaper={onAskPaper} onAskConcept={onAskConcept} />
       <ResultsBar search={search} onAsk={onAsk} />
     </>
   )
@@ -82,6 +86,42 @@ describe('Omnibox with results bar', () => {
     expect(onAsk).toHaveBeenCalledWith('how does RAG work?')
     expect(searchLocal).not.toHaveBeenCalled()
     expect(screen.getByLabelText('Search posts, models and papers')).toHaveValue('')
+  })
+
+  it('offers Ask this paper for an arXiv URL and keeps Enter for search', async () => {
+    const user = userEvent.setup()
+    const onAskPaper = vi.fn().mockResolvedValue(true)
+    searchLocal.mockResolvedValue({ query: 'x', items: [], count: 0, mode: 'local', cached: false, sources: [] })
+    render(<Harness onResults={() => {}} onAsk={() => {}} onAskPaper={onAskPaper} />)
+    const box = screen.getByLabelText('Search posts, models and papers')
+    await user.type(box, 'https://example.com/abs/1706.03762')
+    expect(screen.queryByRole('button', { name: 'Ask this paper' })).toBeNull()
+    await user.clear(box)
+    await user.type(box, 'https://arxiv.org/abs/1706.03762{Enter}')
+    expect(searchLocal).toHaveBeenCalledWith('https://arxiv.org/abs/1706.03762', expect.anything())
+    expect(onAskPaper).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Ask this paper' })).toBeNull()
+    await user.type(box, 'v2')
+    await user.click(screen.getByRole('button', { name: 'Ask this paper' }))
+    expect(onAskPaper).toHaveBeenCalledWith('https://arxiv.org/abs/1706.03762v2')
+    expect(box).toHaveValue('')
+  })
+
+  it('offers Ask this concept for a short topic and Ask this paper for an arXiv id', async () => {
+    const user = userEvent.setup()
+    const onAskConcept = vi.fn().mockResolvedValue(true)
+    render(
+      <Harness onResults={() => {}} onAsk={() => {}} onAskPaper={vi.fn()} onAskConcept={onAskConcept} />,
+    )
+    const box = screen.getByLabelText('Search posts, models and papers')
+    await user.type(box, '1706.03762')
+    expect(screen.getByRole('button', { name: 'Ask this paper' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ask this concept' })).toBeNull()
+    await user.clear(box)
+    await user.type(box, 'MCP')
+    await user.click(screen.getByRole('button', { name: 'Ask this concept' }))
+    expect(onAskConcept).toHaveBeenCalledWith('MCP')
+    expect(box).toHaveValue('')
   })
 
   it('Ask AI with an empty box just opens the assistant', async () => {

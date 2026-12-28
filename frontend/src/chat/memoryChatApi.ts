@@ -91,9 +91,9 @@ export async function memoryCreateChatThread(body: {
   mode: ChatThreadMode
   item_id?: string
 }): Promise<ChatThread> {
-  if (body.mode === 'post' && body.item_id) {
+  if ((body.mode === 'post' || body.mode === 'paper') && body.item_id) {
     const existing = [...threads.values()].find(
-      (thread) => thread.mode === 'post' && thread.item_id === body.item_id,
+      (thread) => (thread.mode === 'post' || thread.mode === 'paper') && thread.item_id === body.item_id,
     )
     if (existing) return summary(existing)
   }

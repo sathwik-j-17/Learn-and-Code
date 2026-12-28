@@ -86,11 +86,11 @@ Every call logs provider, model, tokens, latency and estimated USD cost (`llm_ca
 
 ## Frontend
 
-Vite + React + TypeScript. Talks only to the public REST API (`/api/v1/*`). Cards show raw items filtered by type chips (All, Papers, Models, Repos, News); opening one generates the cached explanation with a loading state, then shows progressive depth. A right-hand Ask AI panel (bottom sheet on phones) answers about the opened post or across the library. `/chats` lists that user’s threads. Conversations are stored per user on the server; the panel and Chats page send only the new question. See [ADR 0005](./adr/0005-server-owned-chat-threads.md). Cards and the detail pane have private save and thumbs controls, and the Saved chip lists the reader's bookmarks. See [ADR 0006](./adr/0006-private-bookmarks-and-feedback.md).
+Vite + React + TypeScript. Talks only to the public REST API (`/api/v1/*`). Cards show raw items filtered by type chips (All, Papers, Models, Repos, News); opening one generates the cached explanation with a loading state, then shows progressive depth. A right-hand Ask AI panel (bottom sheet on phones) answers about the opened post or across the library. `/chats` lists that user’s threads. Conversations are stored per user on the server; the panel and Chats page send only the new question. See [ADR 0005](./adr/0005-server-owned-chat-threads.md). Cards and the detail pane have private save and thumbs controls, and the Saved chip lists the reader's bookmarks. See [ADR 0006](./adr/0006-private-bookmarks-and-feedback.md). The search box offers Ask this paper for an arXiv id or URL and Ask this concept for a short topic. See [ADR 0007](./adr/0007-ask-paper-and-concept.md).
 
 ### Auth (V2 Layer-1)
 
-Short-lived JWT access + rotating refresh in HttpOnly cookies; password hashes are Argon2id. See [ADR 0003](./adr/0003-jwt-cookie-auth.md) and [ADR 0004](./adr/0004-product-routes-require-session.md). Register, login, refresh, logout and `/health` stay public. Feed, search, summarize, deep-dive, chat and `GET /api/v1/me` require a valid access JWT. The SPA shows login until a session is restored.
+Short-lived JWT access + rotating refresh in HttpOnly cookies; password hashes are Argon2id. See [ADR 0003](./adr/0003-jwt-cookie-auth.md) and [ADR 0004](./adr/0004-product-routes-require-session.md). Register, login, refresh, logout and `/health` stay public. Feed, search, summarize, deep-dive, chat, `/api/v1/ask/*` and `GET /api/v1/me` require a valid access JWT. The SPA shows login until a session is restored.
 
 ## Related docs
 
@@ -109,3 +109,4 @@ Short-lived JWT access + rotating refresh in HttpOnly cookies; password hashes a
 - [ADR 0004 — product routes require a session](./adr/0004-product-routes-require-session.md)
 - [ADR 0005 — server-owned chat threads](./adr/0005-server-owned-chat-threads.md)
 - [ADR 0006 — private bookmarks and feedback](./adr/0006-private-bookmarks-and-feedback.md)
+- [ADR 0007 — ask this paper and ask this concept](./adr/0007-ask-paper-and-concept.md)

@@ -4,6 +4,8 @@ import re
 import xml.etree.ElementTree as ET
 from collections.abc import Sequence
 
+import httpx
+
 from app.adapters.collectors.http import HttpFetcher, RateGate
 from app.adapters.collectors.rss import ATOM, parse_datetime
 from app.domain.entities import CollectedItem
@@ -84,3 +86,29 @@ class ArxivCollector:
             if len(items) >= self._limit:
                 break
         return items
+
+
+_BASE_ID = re.compile(r"[0-9]{4}\.[0-9]{4,5}")
+
+
+async def fetch_arxiv_by_id(
+    http: HttpFetcher, arxiv_id: str, gate: RateGate | None = None
+) -> CollectedItem | None:
+    """One paper by its base id. Only the fixed arXiv API is called.
+
+    Returns None when arXiv has no such paper. arXiv reports bad ids as an Atom entry
+    titled "Error" whose id is an ``/api/errors`` URL, so only an exact id match counts.
+    """
+    if not _BASE_ID.fullmatch(arxiv_id):
+        raise ValueError("Not a base arXiv id")
+    await (gate or ARXIV_GATE).wait()
+    try:
+        xml_text = await http.get_text(ARXIV_API, {"id_list": arxiv_id, "max_results": 1})
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 400:
+            return None
+        raise
+    for item in ArxivCollector(http, limit=5).parse(xml_text):
+        if item.external_id == arxiv_id:
+            return item
+    return None

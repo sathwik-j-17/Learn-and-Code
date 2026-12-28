@@ -67,6 +67,7 @@ def thread_out(thread: ChatThread) -> ChatThreadOut:
         mode=thread.mode.value,
         item_id=thread.item_id or None,
         item_title=thread.item_title,
+        concept=thread.concept,
         title=thread.title,
         pinned=thread.pinned,
         created_at=thread.created_at,
@@ -99,7 +100,7 @@ def chat_out(outcome: ChatOutcome, thread: ChatThread) -> ChatResponse:
         context_chunks=outcome.context_chunks,
         follow_ups=outcome.follow_ups,
         scope=outcome.scope,
-        mode=thread.mode.value if thread.mode.value in {"post", "library"} else "library",
+        mode=thread.mode.value,
         sources=[ChatSourceOut(**s.__dict__) for s in outcome.sources],
     )
 

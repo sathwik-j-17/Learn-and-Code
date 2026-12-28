@@ -30,6 +30,8 @@ PRODUCT_POSTS = [
     ("/api/v1/chat", {"messages": [{"role": "user", "content": "What is LoRA?"}]}),
     ("/api/v1/chat/threads", {"mode": "library"}),
     ("/api/v1/chat/threads/missing/messages", {"content": "What is LoRA?"}),
+    ("/api/v1/ask/paper", {"query": "1706.03762"}),
+    ("/api/v1/ask/concept", {"concept": "MCP"}),
 ]
 
 

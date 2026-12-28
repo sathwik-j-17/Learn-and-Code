@@ -16,6 +16,7 @@ How it spends tokens:
 - **Chat:** grounded in that post's text only, rate-limited per client.
 - **Accounts:** register or log in to use the feed, search, summaries and chat. See [ADR 0004](./docs/adr/0004-product-routes-require-session.md).
 - **Saved and thumbs:** each reader has a private Saved list and thumbs up/down that slightly nudge their own feed. See [ADR 0006](./docs/adr/0006-private-bookmarks-and-feedback.md).
+- **Ask this paper / concept:** paste an arXiv id or URL in the search box to open its summary and a saved chat, or type a short concept for a cited definition and related items. See [ADR 0007](./docs/adr/0007-ask-paper-and-concept.md).
 
 ## Quick start
 

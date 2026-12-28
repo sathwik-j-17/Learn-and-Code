@@ -1,6 +1,6 @@
 # Slice 5 — Ask this paper
 
-**Status:** `planned`  
+**Status:** `done` ([ADR 0007](../adr/0007-ask-paper-and-concept.md))  
 **Depends on:** [Slice 1](./now-01-mandatory-login.md), [Slice 2](./now-02-user-chat-threads.md)  
 **Next:** [Slice 6 — ask this concept](./now-06-ask-concept.md)  
 **Plan index:** [now-implementation-plan.md](./now-implementation-plan.md)
@@ -62,6 +62,7 @@ item          # FeedItemOut
 summary       # DiscoveryOut
 thread_id
 created       # true if this request stored a new raw item
+cached        # true if the summary came from the cache
 ```
 
 ### 3.4 Cost and limits
@@ -102,7 +103,7 @@ Errors:
 | 429 | Rate limited |
 | 502 / 503 | Summary generation failed or budget exhausted (item may still have been stored) |
 
-If summarize fails after store, return the item id in the error detail if practical so the UI can open the raw card and retry summarize.
+If summarize fails after store, the error detail is `{ "message": "...", "item_id": "..." }` so the UI opens the raw card and retries summarize. If arXiv itself cannot be reached, the response is a plain `502`.
 
 ## 7. UI / UX
 
@@ -139,11 +140,11 @@ Tests should mock arXiv HTTP with a fixture Atom entry, same style as collector 
 
 ## 10. Exit criteria
 
-- [ ] Signed-in user can paste a known arXiv id/URL and get item + grounded summary
-- [ ] Duplicate paste opens the same item
-- [ ] Follow-up chat uses the saved thread
-- [ ] Invalid input and missing papers fail cleanly
-- [ ] No PDF upload, no new vector stack
+- [x] Signed-in user can paste a known arXiv id/URL and get item + grounded summary
+- [x] Duplicate paste opens the same item
+- [x] Follow-up chat uses the saved thread
+- [x] Invalid input and missing papers fail cleanly
+- [x] No PDF upload, no new vector stack
 
 ## 11. Out of scope
 

@@ -119,6 +119,15 @@ export interface SummarizeResponse {
   summary: Discovery
 }
 
+export interface AskPaperResponse {
+  item: FeedItem
+  summary: Discovery
+  thread_id: string
+  /** True when this request stored a new paper. */
+  created: boolean
+  cached: boolean
+}
+
 export interface PipelineRunResponse {
   ok: boolean
   total_created: number
@@ -156,10 +165,19 @@ export interface ChatResponse {
   follow_ups?: string[]
   /** "in" = answered, "out" = off-topic (redirected), "unsafe" = declined. */
   scope?: 'in' | 'out' | 'unsafe'
-  mode?: 'post' | 'library'
+  mode?: ChatThreadMode
   /** Library mode: the radar items given to the model, cited in the answer as [n]. */
   sources?: ChatSource[]
   thread_id?: string | null
+}
+
+export interface AskConceptResponse {
+  concept: string
+  definition: string
+  sources: ChatSource[]
+  related: FeedItem[]
+  thread_id: string
+  scope: 'in' | 'out' | 'unsafe'
 }
 
 export type ChatThreadMode = 'library' | 'post' | 'paper' | 'concept'
@@ -169,6 +187,7 @@ export interface ChatThread {
   mode: ChatThreadMode
   item_id: string | null
   item_title?: string
+  concept?: string
   title: string
   pinned?: boolean
   created_at: string

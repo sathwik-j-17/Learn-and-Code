@@ -51,6 +51,7 @@ Optional depth: [product overview](../ai_knowledge_radar_project_overview.md), [
 | [ADR 0004 — product session](./adr/0004-product-routes-require-session.md) | Engineers | Feed, search, summarize and chat require login |
 | [ADR 0005 — chat threads](./adr/0005-server-owned-chat-threads.md) | Engineers | Chat transcripts are stored per user as turns; the model sees a summary plus recent raw turns |
 | [ADR 0006 — bookmarks and feedback](./adr/0006-private-bookmarks-and-feedback.md) | Engineers | Private per-user saves and thumbs; thumbs only nudge that reader's feed |
+| [ADR 0007 — ask paper and concept](./adr/0007-ask-paper-and-concept.md) | Engineers | Id-only arXiv lookup, pasted papers join the feed, paper and concept threads |
 
 ## Package READMEs
 

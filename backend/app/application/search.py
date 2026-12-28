@@ -41,6 +41,7 @@ class SearchFilters:
     kinds: frozenset[str] = field(default_factory=frozenset)
     source_types: frozenset[str] = field(default_factory=frozenset)
     since_days: int | None = None
+    collected_only: bool = False  # leave out items stored by a reader's web search
 
 
 @dataclass
@@ -121,6 +122,8 @@ class LocalSearch:
 
 
 def _passes(record: RawItemRecord, filters: SearchFilters, now: datetime) -> bool:
+    if filters.collected_only and record.origin == "web":
+        return False
     if filters.kinds and kind_for(record.source_type).value not in filters.kinds:
         return False
     if filters.source_types and record.source_type.value not in filters.source_types:

@@ -25,7 +25,7 @@ from app.domain.entities import (
     RawItemRecord,
     utc_now,
 )
-from app.domain.enums import ProcessingStatus
+from app.domain.enums import ItemKind, ProcessingStatus, SourceType, kind_for
 from app.domain.hashing import canonicalize_url
 
 _RAW_FIELDS = (
@@ -60,6 +60,28 @@ class MongoRawItemRepository:
         if doc is None:
             doc = await RawItemDocument.find_one(RawItemDocument.url == url)
         return raw_doc_to_entity(doc) if doc else None
+
+    async def find_by_arxiv_id(self, arxiv_id: str) -> RawItemRecord | None:
+        urls = [f"https://arxiv.org/abs/{arxiv_id}", f"https://huggingface.co/papers/{arxiv_id}"]
+        papers = [s.value for s in SourceType if kind_for(s) == ItemKind.PAPER]
+        docs = (
+            await RawItemDocument.find(
+                {
+                    "source_type": {"$in": papers},
+                    "$or": [
+                        {"extra.arxiv_id": arxiv_id},
+                        {"external_id": arxiv_id},
+                        {"canonical_url": {"$in": [canonicalize_url(u) for u in urls]}},
+                        {"url": {"$in": urls}},
+                    ],
+                }
+            )
+            .sort(+RawItemDocument.collected_at)
+            .limit(10)
+            .to_list()
+        )
+        docs.sort(key=lambda d: d.origin == "web")
+        return raw_doc_to_entity(docs[0]) if docs else None
 
     async def save(self, item: RawItemRecord) -> RawItemRecord:
         existing = await self._get_doc(item.id) if item.id else None

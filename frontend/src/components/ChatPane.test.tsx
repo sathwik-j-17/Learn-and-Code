@@ -120,6 +120,26 @@ describe('ChatPane', () => {
     expect(screen.getByText('Answer to How big is it?')).toBeInTheDocument()
   })
 
+  it('uses a supplied thread id for an item instead of looking one up', async () => {
+    const user = userEvent.setup()
+    const supplied = await memoryCreateChatThread({ mode: 'paper', item_id: 'elsewhere' })
+    await memorySendChatMessage(supplied.id, 'Saved paper question')
+    render(<ChatPane itemId="i1" threadId={supplied.id} itemMode="paper" />)
+    expect(await screen.findByText('Saved paper question')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Ask about this post'), 'And then?')
+    await user.click(screen.getByRole('button', { name: 'Ask' }))
+    expect(sendChatMessage).toHaveBeenCalledWith(supplied.id, 'And then?')
+  })
+
+  it('creates a paper thread for a paper card', async () => {
+    const user = userEvent.setup()
+    render(<ChatPane itemId="p1" itemMode="paper" />)
+    await user.type(await screen.findByLabelText('Ask about this post'), 'What is new?')
+    await user.click(screen.getByRole('button', { name: 'Ask' }))
+    await screen.findByText('Answer to What is new?')
+    expect((await memoryGetChatThread('t1')).mode).toBe('paper')
+  })
+
   it('groups a question and answer as one turn', async () => {
     const created = await memoryCreateChatThread({ mode: 'post', item_id: 'i1' })
     await memorySendChatMessage(created.id, 'How big is it?')

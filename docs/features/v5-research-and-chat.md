@@ -1,6 +1,6 @@
 # V5 — Research sources, chatbot & “ask about a paper/concept”
 
-**Status:** `in_progress` (library chat, papers in feed, and per-user chat threads exist. Next selected slices: [ask paper](./now-05-ask-paper.md), [ask concept](./now-06-ask-concept.md))  
+**Status:** `in_progress` (library chat, papers in feed, and per-user chat threads exist. [Ask paper](./now-05-ask-paper.md) and [ask concept](./now-06-ask-concept.md) are done)  
 **Depends on:** V2 user context; enough discoveries for retrieval to matter  
 **Includes:** original overview “V3 research coverage” + conversational companion foundations
 
@@ -145,8 +145,8 @@ backend/app/adapters/vector/
 
 - [ ] At least one research source live in feed
 - [ ] Chat returns answers with ≥1 citation on in-index questions
-- [ ] Ask-paper flow works for a known arXiv id
-- [ ] Ask-concept returns related discoveries list
+- [x] Ask-paper flow works for a known arXiv id
+- [x] Ask-concept returns related discoveries list
 - [ ] Eval smoke set documented with scores
 
 ## 11. Out of scope

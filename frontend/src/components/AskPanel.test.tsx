@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -99,7 +99,7 @@ describe('AskPanel', () => {
     rerender(panel({ item: post, scope: 'all', onScope }))
     expect(screen.queryByText(/About: A new open model/)).toBeNull()
     const box = await screen.findByLabelText('Ask the study assistant')
-    expect(box).toBeEnabled()
+    await waitFor(() => expect(box).toBeEnabled())
     await user.type(box, 'And in general?')
     await user.click(screen.getByRole('button', { name: 'Ask' }))
     expect(await screen.findByText('Across everything.')).toBeInTheDocument()

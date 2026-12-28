@@ -13,6 +13,8 @@ interface Props {
   onAsk?: () => void
   onSummaryReady?: (itemId: string) => void
   actions?: ItemActionHandlers
+  /** A summary the caller already has for this item, so it is not requested again. */
+  initialSummary?: { summary: Discovery; cached: boolean } | null
 }
 
 /** How many times a "summarizer busy" (503) answer is retried automatically. */
@@ -24,8 +26,11 @@ type SummaryState =
   | { status: 'error'; message: string }
 
 /** Opening an item generates its plain-language summary once (then it is cached). */
-export function DiscoveryDetail({ item, onClose, onAsk, onSummaryReady, actions }: Props) {
-  const [state, setState] = useState<SummaryState>({ status: 'loading' })
+export function DiscoveryDetail({ item, onClose, onAsk, onSummaryReady, actions, initialSummary }: Props) {
+  const [seed] = useState(initialSummary ?? null)
+  const [state, setState] = useState<SummaryState>(
+    seed ? { status: 'ready', ...seed } : { status: 'loading' },
+  )
   const [attempt, setAttempt] = useState(0)
   const itemId = item?.id ?? null
   // Keep the latest callback without making it an effect dependency: a new callback
@@ -37,6 +42,10 @@ export function DiscoveryDetail({ item, onClose, onAsk, onSummaryReady, actions 
 
   useEffect(() => {
     if (!itemId) return
+    if (seed && attempt === 0) {
+      onReadyRef.current?.(itemId)
+      return
+    }
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let busyRetries = 0
@@ -78,7 +87,7 @@ export function DiscoveryDetail({ item, onClose, onAsk, onSummaryReady, actions 
       cancelled = true
       if (timer) clearTimeout(timer)
     }
-  }, [itemId, attempt])
+  }, [itemId, attempt, seed])
 
   if (!item) {
     return (

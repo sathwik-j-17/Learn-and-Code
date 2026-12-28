@@ -90,6 +90,10 @@ class RawItemRepository(Protocol):
     async def find_by_url(self, url: str) -> RawItemRecord | None:
         ...
 
+    async def find_by_arxiv_id(self, arxiv_id: str) -> RawItemRecord | None:
+        """A stored paper (arXiv or HF Daily Papers) with this base arXiv id."""
+        ...
+
     async def save(self, item: RawItemRecord) -> RawItemRecord:
         ...
 
