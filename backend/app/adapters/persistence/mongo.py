@@ -1,13 +1,13 @@
 import re
 from collections.abc import Sequence
+from datetime import timedelta
 
 from beanie import PydanticObjectId
-from beanie.odm.operators.update.general import Inc, Set
+from beanie.odm.operators.update.general import Inc
 from bson import ObjectId
 
 from app.adapters.persistence.documents import (
     DiscoveryDocument,
-    EmbeddingDocument,
     IngestRunDocument,
     LlmDailyUsageDocument,
     RawItemDocument,
@@ -94,7 +94,7 @@ class MongoRawItemRepository:
         else:
             for name, value in values.items():
                 setattr(existing, name, value)
-            await existing.save()
+            await existing.set({**values, "indexed_tag": None})
             doc = existing
         return raw_doc_to_entity(doc)
 
@@ -102,29 +102,25 @@ class MongoRawItemRepository:
         doc = await self._get_doc(item_id)
         if doc is None:
             return
-        doc.processing_status = status
-        await doc.save()
+        await doc.set({"processing_status": status})
 
     async def update_metrics(self, item_id: str, metrics: dict[str, float]) -> None:
         doc = await self._get_doc(item_id)
         if doc is None:
             return
-        doc.metrics = {**doc.metrics, **metrics}
-        await doc.save()
+        await doc.set({"metrics": {**doc.metrics, **metrics}})
 
     async def set_full_text(self, item_id: str, full_text: str) -> None:
         doc = await self._get_doc(item_id)
         if doc is None:
             return
-        doc.full_text = full_text
-        await doc.save()
+        await doc.set({"full_text": full_text, "indexed_tag": None})
 
     async def set_origin(self, item_id: str, origin: str) -> None:
         doc = await self._get_doc(item_id)
         if doc is None:
             return
-        doc.origin = origin
-        await doc.save()
+        await doc.set({"origin": origin, "indexed_tag": None})
 
     async def get(self, item_id: str) -> RawItemRecord | None:
         doc = await self._get_doc(item_id)
@@ -148,9 +144,22 @@ class MongoRawItemRepository:
         )
         return [raw_doc_to_entity(d) for d in docs]
 
-    async def search(self, query: str, limit: int) -> Sequence[RawItemRecord]:
+    async def search(self, query: str, limit: int, *, filters=None) -> Sequence[RawItemRecord]:
+        if not query:
+            return []
+        criteria = {"$text": {"$search": query}}
+        if filters:
+            if filters.collected_only:
+                criteria["origin"] = {"$ne":"web"}
+            if filters.kinds or filters.source_types:
+                criteria["source_type"] = {"$in":[s.value for s in SourceType
+                    if (not filters.kinds or kind_for(s).value in filters.kinds)
+                    and (not filters.source_types or s.value in filters.source_types)]}
+            if filters.since_days:
+                criteria["$expr"] = {"$gte":[{"$ifNull":["$published_at","$collected_at"]},
+                                               utc_now()-timedelta(days=filters.since_days)]}
         pipeline = [
-            {"$match": {"$text": {"$search": query}}},
+            {"$match":criteria},
             {"$addFields": {"_score": {"$meta": "textScore"}}},
             {"$sort": {"_score": -1, "collected_at": -1}},
             {"$limit": limit},
@@ -202,7 +211,7 @@ class MongoDiscoveryRepository:
         else:
             for name, value in values.items():
                 setattr(existing, name, value)
-            await existing.save()
+            await existing.set({**values, "indexed_tag": None})
             doc = existing
         return discovery_doc_to_entity(doc)
 
@@ -241,52 +250,6 @@ class MongoDiscoveryRepository:
             return await DiscoveryDocument.get(object_id)
         except Exception:
             return None
-
-
-class MongoEmbeddingStore:
-    async def missing(self, tag: str, window: int, limit: int) -> Sequence[RawItemRecord]:
-        recent = (
-            await RawItemDocument.find_all()
-            .sort(-RawItemDocument.collected_at)
-            .limit(window)
-            .to_list()
-        )
-        ids = [str(d.id) for d in recent]
-        have = {
-            d.item_id
-            for d in await EmbeddingDocument.find(
-                {"tag": tag, "item_id": {"$in": ids}}
-            ).to_list()
-        }
-        return [raw_doc_to_entity(d) for d in recent if str(d.id) not in have][:limit]
-
-    async def save(self, tag: str, vectors: dict[str, list[float]]) -> None:
-        for item_id, vector in vectors.items():
-            doc = await RawItemDocument.get(PydanticObjectId(item_id))
-            if doc is None:
-                continue
-            await EmbeddingDocument.find_one(
-                EmbeddingDocument.item_id == item_id, EmbeddingDocument.tag == tag
-            ).upsert(
-                Set(
-                    {
-                        EmbeddingDocument.vector: vector,
-                        EmbeddingDocument.collected_at: doc.collected_at,
-                    }
-                ),
-                on_insert=EmbeddingDocument(
-                    item_id=item_id, tag=tag, vector=vector, collected_at=doc.collected_at
-                ),
-            )
-
-    async def load(self, tag: str, limit: int) -> list[tuple[str, list[float]]]:
-        docs = (
-            await EmbeddingDocument.find(EmbeddingDocument.tag == tag)
-            .sort(-EmbeddingDocument.collected_at)
-            .limit(limit)
-            .to_list()
-        )
-        return [(d.item_id, list(d.vector)) for d in docs]
 
 
 class MongoIngestRunRepository:

@@ -398,7 +398,8 @@ class InMemoryChatThreadRepository:
             )
             if existing is not None:
                 raise DuplicateItemThreadError
-        thread_id = thread.id or str(uuid4())
+        # Match Mongo ordering when two threads share a timestamp.
+        thread_id = thread.id or str(PydanticObjectId())
         stored = ChatThread(
             id=thread_id,
             user_id=thread.user_id,

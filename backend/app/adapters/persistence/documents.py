@@ -25,10 +25,12 @@ class RawItemDocument(Document):
     full_text: str = ""
     # Documents written before this field existed read as "collected".
     origin: str = "collected"
+    indexed_tag: str | None = None
 
     class Settings:
         name = "raw_items"
         indexes = [
+            IndexModel([("indexed_tag", 1), ("index_after", 1)]),
             "content_hash",
             "url",
             "canonical_url",
@@ -90,23 +92,6 @@ class DiscoveryDocument(Document):
     class Settings:
         name = "discoveries"
         indexes = ["raw_item_id", "category", "rank_score", "generated_at"]
-
-
-class EmbeddingDocument(Document):
-    """One item's vector for meaning-based search, kept apart from raw_items so reading the
-    feed never loads vectors. `tag` is the model and size; a model change starts afresh."""
-
-    item_id: str
-    tag: str
-    vector: list[float]
-    collected_at: datetime
-
-    class Settings:
-        name = "item_embeddings"
-        indexes = [
-            IndexModel([("item_id", 1), ("tag", 1)], unique=True),
-            IndexModel([("tag", 1), ("collected_at", -1)]),
-        ]
 
 
 class IngestRunDocument(Document):

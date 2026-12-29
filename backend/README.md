@@ -79,3 +79,11 @@ app/
 ## Extending collectors
 
 Implement the `Collector` port (`async def collect() -> Sequence[CollectedItem]`) under `adapters/collectors/`, using the shared `HttpFetcher` and a pure `parse()` method. Add it to `LIVE_SOURCES` and the factory in `adapters/collectors/__init__.py`, save a real response under `tests/fixtures/`, and test `parse()` against it. Put popularity numbers in `metrics` (they feed the ranker) and keep `extracted_content` extractive.
+
+## Hybrid retrieval rollout
+
+Start in lexical mode with both Qdrant settings empty. For a disposable Qdrant Cloud cluster, configure QDRANT_URL and QDRANT_API_KEY on the worker. Use an HTTPS gateway and a pinned model that accepts dimensions. Set distinct versioned collection names for each deployment. Run uv run python -m app.index_worker from backend. This command creates missing collections and starts a potentially billable historical backfill. Run only one index generation at a time per Mongo database.
+
+Monitor raw_items.indexed_tag, indexed_revision, chunk_count, index_error and index_attempts. Missing tags and changed content trigger indexing. Leases expire after ten minutes. Failed jobs use capped exponential backoff. Chunk offsets refer to original Mongo text. The splitter uses bounded lexical tokens, heading and paragraph boundaries. It does not extract PDFs. Qdrant stores vectors and metadata. Temporary web items stay out of the index.
+
+After checking coverage and sample results, point the API at the same collections with a read key. Search falls back to Mongo on outage. For model or chunker changes use fresh collection names and a new EMBEDDING_VERSION. Retain previous collections for rollback. Stale revisions are filtered during hydration. Physical removal of orphaned points and old generations needs a separate cleanup job. Never run two generations of workers concurrently against one set of indexing markers.

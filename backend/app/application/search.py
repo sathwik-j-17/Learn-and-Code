@@ -7,13 +7,14 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
+from app.adapters.qdrant import KnowledgeIndex
 from app.adapters.ranking.composite import (
     PRIMARY_METRICS,
     SOURCE_TIER_WEIGHTS,
     CompositeRanker,
 )
 from app.adapters.search.live import LiveSource
-from app.application.embeddings import SemanticSearch
+from app.application.embeddings import revision
 from app.application.ingest import store_item
 from app.domain.entities import RawItemRecord, utc_now
 from app.domain.enums import kind_for
@@ -30,10 +31,7 @@ def normalize_query(query: str) -> str:
 
 
 CANDIDATE_POOL = 200
-SEMANTIC_K = 20  # nearest-by-meaning items considered
 RRF_K = 60  # reciprocal rank fusion constant
-SEMANTIC_ONLY_MAX = 8  # results that only meaning found, so keywords still lead
-SEMANTIC_WEIGHT = 0.8  # meaning counts a little less than keywords at the same rank
 
 
 @dataclass
@@ -51,11 +49,10 @@ class LocalSearchResult:
 
 
 class LocalSearch:
-    """Local search: gather candidates (text index plus part-of-a-name matches), then rank
-    them in code (see app/domain/relevance.py). Never calls an LLM or an external API."""
+    """Combine indexed candidates with lexical matches, validating against Mongo."""
 
     def __init__(
-        self, raw_items: RawItemRepository, semantic: SemanticSearch | None = None
+        self, raw_items: RawItemRepository, semantic: KnowledgeIndex | None = None
     ) -> None:
         self._raw_items = raw_items
         self._semantic = semantic
@@ -69,12 +66,15 @@ class LocalSearch:
             return LocalSearchResult(parsed, [])
         pool: dict[str, RawItemRecord] = {}
         text = parsed.search_text
-        if text:
-            for record in await self._raw_items.search(text, CANDIDATE_POOL):
-                pool[record.id] = record
+        records, indexed = await asyncio.gather(
+            self._raw_items.search(text, CANDIDATE_POOL, filters=filters),
+            self._indexed(parsed.raw, filters, max(50, limit)),
+        )
+        pool.update((record.id, record) for record in records)
         partial_terms = [t for t in text.split() if len(t) >= 3]
-        for record in await self._raw_items.search_partial(partial_terms, CANDIDATE_POOL):
-            pool.setdefault(record.id, record)
+        if not indexed and partial_terms:
+            partial = await self._raw_items.search_partial(partial_terms, CANDIDATE_POOL)
+            pool.update((record.id, record) for record in partial)
 
         now = utc_now()
         candidates = [r for r in pool.values() if _passes(r, filters, now)]
@@ -84,41 +84,42 @@ class LocalSearch:
         }
         tier = {r.id: SOURCE_TIER_WEIGHTS.get(r.source_type.value, 0.5) for r in candidates}
         hits = rank_candidates(parsed, candidates, now=now, engagement=engagement, tier=tier)
-        if self._semantic is not None:
-            hits = await self._with_meaning(parsed.raw, hits, filters, now)
+        if indexed:
+            missing = [row["item_id"] for row in indexed if row["item_id"] not in pool]
+            if missing:
+                pool.update((r.id, r) for r in await self._raw_items.get_many(missing))
+            fused = {h.record.id: h for h in hits}
+            for rank, hit in enumerate(hits, 1):
+                hit.score = 1 / (RRF_K + rank)
+            seen = set()
+            for rank, row in enumerate(indexed, 1):
+                item = pool.get(row["item_id"])
+                if (not item or item.id in seen or item.origin != "collected"
+                        or revision(item) != row["revision"] or not _passes(item, filters, now)):
+                    continue
+                seen.add(item.id)
+                hit = fused.get(item.id)
+                if hit:
+                    hit.via = "both"
+                else:
+                    hit = Hit(record=item, score=0, via="meaning")
+                    fused[item.id] = hit
+                hit.score += 1 / (RRF_K + rank)
+            hits = sorted(fused.values(), key=lambda h: h.score, reverse=True)
         return LocalSearchResult(parsed, hits[:limit])
 
-    async def _with_meaning(
-        self, query: str, keyword_hits: list[Hit], filters: SearchFilters, now: datetime
-    ) -> list[Hit]:
-        """Reciprocal rank fusion of the keyword order and the nearest-by-meaning order."""
-        assert self._semantic is not None
-        nearest = await self._semantic.nearest(query, SEMANTIC_K)
-        if not nearest:
-            return keyword_hits
-        by_id = {h.record.id: h for h in keyword_hits}
-        fused: dict[str, Hit] = {}
-        for rank, hit in enumerate(keyword_hits):
-            hit.score = 1.0 / (RRF_K + rank + 1)
-            fused[hit.record.id] = hit
-        meaning_only = 0
-        for rank, (item_id, similarity) in enumerate(nearest):
-            share = SEMANTIC_WEIGHT / (RRF_K + rank + 1)
-            if item_id in fused:
-                fused[item_id].score += share
-                fused[item_id].via = "both"
-                fused[item_id].similarity = similarity
-                continue
-            if meaning_only >= SEMANTIC_ONLY_MAX:
-                continue
-            record = by_id.get(item_id) or await self._raw_items.get(item_id)
-            if record is None or not _passes(record, filters, now):
-                continue
-            meaning_only += 1
-            fused[item_id] = Hit(
-                record=record, score=share, via="meaning", similarity=similarity
+    async def _indexed(self, query: str, filters: SearchFilters, limit: int) -> list[dict]:
+        if not self._semantic:
+            return []
+        try:
+            return await asyncio.wait_for(
+                self._semantic.query(query, limit, kinds=filters.kinds,
+                    sources=filters.source_types, days=filters.since_days),
+                self._semantic.cfg.retrieval_timeout_seconds,
             )
-        return sorted(fused.values(), key=lambda h: h.score, reverse=True)
+        except Exception as exc:
+            logger.warning("hybrid_search_unavailable error=%s", type(exc).__name__)
+            return []
 
 
 def _passes(record: RawItemRecord, filters: SearchFilters, now: datetime) -> bool:
@@ -184,7 +185,8 @@ class LiveSearch:
         q = normalize_query(query)
         hit = self._cache.get(q)
         if hit and self._clock() - hit[0] < self._ttl:
-            found = [await self._raw_items.get(x) for x in hit[1]]
+            batch = {r.id: r for r in await self._raw_items.get_many(hit[1])}
+            found = [batch[x] for x in hit[1] if x in batch]
             return LiveSearchResult(q, [i for i in found if i], hit[2], cached=True)
         task = self._inflight.get(q)
         if task is None:
