@@ -359,7 +359,6 @@ class LastIngestOut(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     service: str = "ai-knowledge-radar"
-    use_mock_llm: bool
     llm_provider: str
     llm_model: str
     llm_chain: list[str] = Field(default_factory=list)

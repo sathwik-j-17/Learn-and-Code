@@ -1,8 +1,8 @@
 import pytest
 from httpx import AsyncClient
 
-from app.adapters.llm import MockLlmClient
 from app.domain.errors import LlmRateLimitedError
+from tests.fake_llm import MockLlmClient
 
 
 @pytest.mark.asyncio
@@ -11,7 +11,6 @@ async def test_health(client: AsyncClient):
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["use_mock_llm"] is True
     assert body["llm_provider"] == "mock"
 
 

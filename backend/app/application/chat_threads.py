@@ -434,11 +434,7 @@ class ChatThreads:
         self, system: str, messages: Sequence[ChatMessage]
     ) -> ChatReply:
         assert self._llm is not None
-        chat = self._llm.chat
-        try:
-            return await chat(system, messages, cool_down_on_limit=False)  # type: ignore[call-arg]
-        except TypeError:
-            return await chat(system, messages)
+        return await self._llm.chat(system, messages)
 
     async def _budget_low(self) -> bool:
         budget = getattr(self._llm, "budget", None)

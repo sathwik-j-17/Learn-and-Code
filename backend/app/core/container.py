@@ -11,7 +11,8 @@ from app.adapters.collectors.http import HttpFetcher, RateGate
 from app.adapters.embeddings import GeminiEmbedder
 from app.adapters.fetch import HttpArticleFetcher
 from app.adapters.llm import UsageTracker, build_llm_client
-from app.adapters.llm.prompt_guard import GroqPromptGuard
+from app.adapters.llm.factory import GatewayClient
+from app.adapters.llm.prompt_guard import GatewayPromptGuard
 from app.adapters.llm.prompts import PROMPT_VERSION
 from app.adapters.persistence import (
     InMemoryBookmarkRepository,
@@ -290,6 +291,9 @@ class AppContainer:
     def item_state(self) -> ItemState:
         return ItemState(self.bookmark_store, self.feedback_store)
 
+    def _task_client(self, task: str) -> LlmClient:
+        return self.llm.for_task(task) if isinstance(self.llm, GatewayClient) else self.llm
+
     def summarize_item(self) -> SummarizeItem:
         return SummarizeItem(
             raw_items=self.raw_items,
@@ -305,7 +309,7 @@ class AppContainer:
         return DeepDiveItem(
             raw_items=self.raw_items,
             discoveries=self.discoveries,
-            llm=self.llm,
+            llm=self._task_client("deep_dive"),
             locks=self.locks,
             prompt_version=PROMPT_VERSION,
             fetcher=self.fetcher,
@@ -337,14 +341,16 @@ class AppContainer:
             raw_items=self.raw_items,
             chat_with_item=self.chat_with_item(),
             study_chat=self.study_chat(),
-            llm=self.llm,
+            llm=self._task_client("memory"),
             jobs=self.chat_jobs,
             busy=self.chat_busy,
             concept_chat=self.concept_chat(),
         )
 
     def concept_chat(self) -> ConceptChat:
-        return ConceptChat(self.local_search(), self.llm, guard=self.prompt_guard)
+        return ConceptChat(
+            self.local_search(), self._task_client("concept"), guard=self.prompt_guard
+        )
 
     def ask_concept(self) -> AskConcept:
         return AskConcept(self.concept_chat(), self.chat_threads())
@@ -451,10 +457,9 @@ def build_related_papers(
 
 
 def build_prompt_guard(cfg: Settings) -> PromptGuard | None:
-    """Groq Prompt Guard when a Groq key is set and live LLMs are on; else rules only."""
-    if not cfg.prompt_guard_enabled or cfg.use_mock_llm or not cfg.groq_api_key:
+    if not cfg.ai_guard_model.strip():
         return None
-    return GroqPromptGuard(cfg.groq_api_key, cfg.groq_base_url, cfg.prompt_guard_model)
+    return GatewayPromptGuard(cfg.ai_gateway_api_key, cfg.ai_gateway_base_url, cfg.ai_guard_model)
 
 
 def build_container(settings: Settings | None = None) -> AppContainer:

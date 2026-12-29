@@ -1,4 +1,4 @@
-"""Hard daily token cap shared by every LLM call, so free tiers are never overrun.
+"""Daily usage check for gateway generation requests.
 
 The count lives in a ledger (Mongo in production) keyed by the UTC day, so a process
 restart does not reset it. A cap of 0 disables the check.

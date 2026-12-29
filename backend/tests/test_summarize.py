@@ -2,11 +2,11 @@ import asyncio
 
 import pytest
 
-from app.adapters.llm import MockLlmClient
 from app.application.dto import SummaryGenerationError, SummaryNotReadyError
 from app.core.container import AppContainer
 from app.domain.entities import RawItemRecord, utc_now
 from app.domain.enums import ProcessingStatus, SourceType
+from tests.fake_llm import MockLlmClient
 
 
 def _raw(item_id: str = "r1", extract: str = "Abstract about a new LLM.") -> RawItemRecord:

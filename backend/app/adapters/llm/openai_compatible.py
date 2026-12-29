@@ -32,9 +32,7 @@ _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
 class OpenAICompatibleLlmClient:
     """Any OpenAI-compatible ``/chat/completions`` endpoint.
 
-    Used for the Hugging Face Inference Providers router (default,
-    ``google/gemma-3-4b-it``), Groq (fallback, ``openai/gpt-oss-20b``) and any other
-    compatible endpoint. Records token usage and estimated cost per call.
+    Records token usage and estimated cost per call.
     """
 
     def __init__(
@@ -54,7 +52,6 @@ class OpenAICompatibleLlmClient:
         usage: UsageTracker | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-        send_reasoning_effort: bool = True,
     ) -> None:
         self.name = name
         self.model = model
@@ -70,25 +67,6 @@ class OpenAICompatibleLlmClient:
         self._sleep = sleep
         self._usage = usage or UsageTracker()
         self._transport = transport
-        self._send_reasoning_effort = send_reasoning_effort
-
-    @classmethod
-    def from_settings(cls, settings, usage: UsageTracker | None = None):  # noqa: ANN001, ANN206
-        """Generic ``LLM_BASE_URL`` / ``LLM_API_KEY`` / ``LLM_MODEL`` endpoint."""
-        return cls(
-            name="openai_compatible",
-            base_url=settings.llm_base_url,
-            api_key=settings.llm_api_key,
-            model=settings.llm_model,
-            price_input_per_m=settings.llm_price_input_per_m,
-            price_output_per_m=settings.llm_price_output_per_m,
-            timeout_seconds=settings.llm_timeout_seconds,
-            summary_max_tokens=settings.llm_summary_max_tokens,
-            chat_max_tokens=settings.llm_chat_max_tokens,
-            max_retries=settings.llm_max_retries,
-            retry_max_wait_seconds=settings.llm_retry_max_wait_seconds,
-            usage=usage,
-        )
 
     async def explain(self, item: CollectedItem | RawItemRecord) -> ExplanationResult:
         kind = kind_for(item.source_type)
@@ -102,8 +80,7 @@ class OpenAICompatibleLlmClient:
         )
         payload: dict[str, Any] = {
             "model": self.model,
-            "temperature": 0.2,
-            "max_tokens": self._summary_max_tokens,
+            "max_completion_tokens": self._summary_max_tokens,
             "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": prompt.system},
@@ -119,8 +96,7 @@ class OpenAICompatibleLlmClient:
     async def chat(self, system_prompt: str, messages: Sequence[ChatMessage]) -> ChatReply:
         payload: dict[str, Any] = {
             "model": self.model,
-            "temperature": 0.4,  # a little warmer than summaries: answers should read naturally
-            "max_tokens": self._chat_max_tokens,
+            "max_completion_tokens": self._chat_max_tokens,
             "messages": [{"role": "system", "content": system_prompt}]
             + [{"role": m.role, "content": m.content} for m in messages],
         }
@@ -130,9 +106,6 @@ class OpenAICompatibleLlmClient:
     async def _complete(self, payload: dict[str, Any], operation: str) -> tuple[str, LlmUsage]:
         if not self._api_key:
             raise RuntimeError(f"No API key configured for LLM provider {self.name}")
-        if self._send_reasoning_effort and self.model.startswith("openai/gpt-oss"):
-            # Reasoning models: keep hidden reasoning short so answers stay cheap and fast.
-            payload["reasoning_effort"] = "low"
         headers = {
             "Authorization": f"Bearer {self._api_key}",
             "Content-Type": "application/json",

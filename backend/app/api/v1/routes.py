@@ -159,11 +159,10 @@ async def health(request: Request) -> HealthResponse:
     settings = container.settings
     llm = container.llm
     last_ingest = await _last_ingest(container)
-    name = getattr(llm, "name", settings.llm_provider)
+    name = getattr(llm, "name", "langfuse")
     model = getattr(llm, "model", "")
     return HealthResponse(
         status="ok",
-        use_mock_llm=name == "mock",
         llm_provider=name,
         llm_model=model,
         llm_chain=getattr(llm, "chain", [f"{name}:{model}"]),
