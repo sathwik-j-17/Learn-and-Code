@@ -169,3 +169,11 @@ async def test_runs_endpoint_is_protected_and_history_failure_is_harmless(
     ran = await client.post("/api/v1/pipeline/run", headers=headers)
     assert ran.status_code == 200 and ran.json()["total_created"] == 4  # still collected all
     assert (await client.get("/health")).json()["last_ingest"] is None
+
+
+@pytest.mark.asyncio
+async def test_production_disables_ops_without_token(client, container):
+    container.settings.app_env = "production"
+    for path in ("/ops/runs", "/ops/usage"):
+        assert (await client.get("/api/v1" + path)).status_code == 403
+    assert (await client.post("/api/v1/pipeline/run")).status_code == 403

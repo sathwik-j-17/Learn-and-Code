@@ -128,21 +128,6 @@ export interface AskPaperResponse {
   cached: boolean
 }
 
-export interface PipelineRunResponse {
-  ok: boolean
-  total_created: number
-  sources: Array<{
-    source_name: string
-    collected: number
-    created: number
-    duplicates: number
-    skipped: number
-    failed: number
-    duration_ms: number
-    errors: string[]
-  }>
-}
-
 export interface ChatMessage {
   role: 'user' | 'assistant'
   content: string

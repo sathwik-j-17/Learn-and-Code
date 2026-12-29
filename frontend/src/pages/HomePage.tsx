@@ -6,7 +6,6 @@ import {
   fetchBookmarks,
   fetchFeed,
   fetchItem,
-  runPipeline,
 } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { navigate } from '../auth/path'
@@ -21,7 +20,6 @@ import { Omnibox } from '../components/Omnibox'
 import { ResultsBar } from '../components/ResultsBar'
 import { useItemActions } from '../hooks/useItemActions'
 import { useSearch } from '../hooks/useSearch'
-import { isOperator } from '../operator'
 import type { AskConceptResponse, AskPaperResponse, FeedFilter, FeedItem } from '../types/discovery'
 
 type Tab = 'summary' | 'ask'
@@ -54,10 +52,7 @@ export function HomePage() {
   const [autoAsk, setAutoAsk] = useState<{ id: number; text: string } | null>(null)
   const [focusTick, setFocusTick] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [running, setRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [status, setStatus] = useState<string | null>(null)
-  const [operator] = useState(isOperator)
 
   // Bumped for every new list, so a slow earlier response cannot replace a later one.
   const view = useRef(0)
@@ -304,29 +299,6 @@ export function HomePage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [selectedId])
 
-  async function handleRefreshSources() {
-    setRunning(true)
-    setError(null)
-    setStatus(null)
-    try {
-      const result = await runPipeline()
-      const failed = result.sources.filter((s) => s.errors.length > 0).map((s) => s.source_name)
-      setStatus(
-        `Collected ${result.total_created} new item(s)` +
-          (failed.length ? `. Unavailable right now: ${failed.join(', ')}.` : '.'),
-      )
-      await loadFeed(filter)
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        setError('Refreshing sources is protected on this server; the scheduler keeps it fresh.')
-      } else {
-        setError(err instanceof Error ? err.message : 'Refresh failed')
-      }
-    } finally {
-      setRunning(false)
-    }
-  }
-
   const showInspector = selected !== null || askOpen
   if (!showInspector && conceptThread) setConceptThread(null)
 
@@ -374,23 +346,6 @@ export function HomePage() {
       />
       {searching ? <ResultsBar search={search} onAsk={openAsk} /> : null}
 
-      {operator ? (
-        <div className="operator" aria-label="Operator tools">
-          <strong>Operator</strong>
-          <button type="button" onClick={() => void handleRefreshSources()} disabled={running}>
-            {running ? 'Refreshing sources…' : 'Refresh sources'}
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => void loadFeed(filter)}
-            disabled={loading}
-          >
-            Reload feed
-          </button>
-          {status ? <span className="status">{status}</span> : null}
-        </div>
-      ) : null}
       {bootError ? (
         <p className="error" role="alert">
           {bootError}{' '}

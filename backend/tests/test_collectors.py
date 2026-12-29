@@ -240,8 +240,7 @@ def test_build_live_collectors_respects_enabled_sources():
     assert names == ["hacker_news", "arxiv"]
     all_names = [c.name for c in build_live_collectors(Settings(), http=FakeHttp({}))]
     assert all_names == list(LIVE_SOURCES)
-    stub = build_collectors(Settings(collector_mode="stub"))
-    assert len(stub) == 4
+    assert build_collectors(Settings(enabled_sources="arxiv"), http=FakeHttp({}))[0].name == "arxiv"
 
 
 @pytest.mark.asyncio

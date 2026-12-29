@@ -68,7 +68,7 @@ curl -b cookies.txt -X POST http://localhost:8000/api/v1/items/<id>/chat -H 'Con
   -d '{"messages":[{"role":"user","content":"What is new here?"}]}'
 ```
 
-Offline? Set `COLLECTOR_MODE=stub` to use the four built-in sample items. Set `SCHEDULER_ENABLED=true` to collect every `INGEST_INTERVAL_MINUTES`.
+Set `SCHEDULER_ENABLED=true` to collect every `INGEST_INTERVAL_MINUTES`.
 
 ### 4. Frontend
 
@@ -79,7 +79,7 @@ npm test
 npm run dev
 ```
 
-Open http://localhost:5173 — to collect, open it once as http://localhost:5173/?operator=1 and press **Refresh sources** (visitors do not see that button); then open any card to generate its summary, or use **Ask AI**.
+Open http://localhost:5173 after the first scheduled collection.
 
 ## Monorepo layout
 

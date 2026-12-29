@@ -26,7 +26,7 @@ async def lifespan(app: FastAPI):
     app.state.mongo_client = await init_db(settings)
     app.state.container = build_container(settings)
     app.state.scheduler = None
-    if not settings.pipeline_token:
+    if not settings.pipeline_token and not settings.is_production:
         logger.warning(
             "PIPELINE_TOKEN is not set: POST /api/v1/pipeline/run is open. "
             "Set it outside local development."

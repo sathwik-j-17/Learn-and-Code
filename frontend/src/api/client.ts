@@ -14,7 +14,6 @@ import type {
   Feedback,
   FeedResponse,
   ItemDetail,
-  PipelineRunResponse,
   RelatedPapersResponse,
   SearchResponse,
   SummarizeResponse,
@@ -341,8 +340,4 @@ export function deleteChatThread(id: string): Promise<{ ok: boolean }> {
 
 export function clearChatThreads(): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>('/api/v1/chat/threads', { method: 'DELETE' })
-}
-
-export function runPipeline(): Promise<PipelineRunResponse> {
-  return request<PipelineRunResponse>('/api/v1/pipeline/run', { method: 'POST' })
 }

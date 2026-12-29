@@ -53,7 +53,9 @@ router = APIRouter()
 def _require_pipeline_token(request: Request, token: str | None) -> None:
     """Shared-secret check (header ``X-Pipeline-Token``) when PIPELINE_TOKEN is set."""
     expected = get_container(request).settings.pipeline_token
-    if not expected:
+    if not expected.strip():
+        if get_container(request).settings.is_production:
+            raise HTTPException(status_code=403, detail="Operational endpoints are disabled.")
         return
     if not token or not hmac.compare_digest(token.encode(), expected.encode()):
         raise HTTPException(status_code=401, detail="Missing or invalid X-Pipeline-Token")
@@ -165,11 +167,11 @@ async def health(request: Request) -> HealthResponse:
         llm_provider=name,
         llm_model=model,
         llm_chain=getattr(llm, "chain", [f"{name}:{model}"]),
-        collector_mode=settings.collector_mode,
+        collector_mode="live",
         sources=[c.name for c in container.collectors],
         scheduler_enabled=settings.scheduler_enabled,
         next_ingest_at=next_run_time(getattr(request.app.state, "scheduler", None)),
-        pipeline_protected=bool(settings.pipeline_token),
+        pipeline_protected=settings.is_production or bool(settings.pipeline_token),
         last_ingest=last_ingest,
     )
 
