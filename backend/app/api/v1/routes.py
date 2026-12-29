@@ -300,7 +300,9 @@ async def search(
 
 @router.post("/api/v1/search/web", response_model=SearchResponse)
 async def search_web(
-    request: Request, user: CurrentUser, q: str = Query(min_length=2, max_length=200)
+    request: Request, user: CurrentUser, q: str = Query(min_length=2, max_length=200),
+    kind: str | None = Query(default=None),
+    since_days: int | None = Query(default=None, ge=1, le=3650),
 ) -> SearchResponse:
     """"Search the web": fetch fresh results from HF Hub, arXiv, Hacker News and GitHub,
     store them (deduped like collection) and return them. Only runs when the reader asks;
@@ -309,9 +311,10 @@ async def search_web(
     container = get_container(request)
     if container.live_search is None:
         raise HTTPException(status_code=503, detail="Web search is not configured here.")
-    if not container.live_search.is_cached(q):  # cache hits cost nothing upstream
+    filters = SearchFilters(kinds=frozenset(_parse_kinds(kind)), since_days=since_days)
+    if not container.live_search.is_cached(q, filters.kinds):
         _enforce_limit(container.web_search_limiter, request, "web search", user)
-    result = await container.live_search.execute(q)
+    result = await container.live_search.execute(q, filters)
     items = await _search_items(container, result.items, user.id)
     return SearchResponse(
         query=result.query,

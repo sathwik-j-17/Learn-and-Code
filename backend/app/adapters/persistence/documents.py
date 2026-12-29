@@ -166,7 +166,8 @@ class ChatThreadDocument(Document):
     class Settings:
         name = "chat_threads"
         indexes = [
-            IndexModel([("user_id", 1), ("pinned", -1), ("updated_at", -1)]),
+            IndexModel([("user_id", 1), ("pinned", -1), ("updated_at", -1),
+                        ("created_at", -1), ("_id", -1)]),
             IndexModel(
                 [("user_id", 1), ("mode", 1), ("item_id", 1)],
                 unique=True,

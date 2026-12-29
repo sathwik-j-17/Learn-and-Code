@@ -223,3 +223,17 @@ async def test_search_finds_part_of_a_name(container):
     )
     result = await LocalSearch(container.raw_items).execute("gemma")
     assert [h.record.id for h in result.hits] == ["med"]
+
+
+async def test_filtered_web_requests_select_sources_and_cache_per_kind(auth_client, container):
+    calls = []
+    container.live_search = _live(container, calls)
+    url = "/api/v1/search/web"
+    result = (await auth_client.post(url, params={"q": "llama", "kind": "repo"})).json()
+    assert calls == ["api.github.com"]
+    assert result["items"] and all(i["kind"] == "repo" for i in result["items"])
+    calls.clear()
+    again = await auth_client.post(url, params={"q": "llama", "kind": "repo", "since_days": 7})
+    assert again.json()["cached"] and not calls
+    await auth_client.post(url, params={"q": "llama", "kind": "paper"})
+    assert "export.arxiv.org" in calls and "api.github.com" not in calls

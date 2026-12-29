@@ -593,3 +593,14 @@ async def test_in_memory_turns_keep_order_and_reject_duplicate_seq():
         )
     rows = await repo.list_for_thread("t1", "u1")
     assert [t.seq for t in rows] == [1]
+
+
+async def test_generation_lease_is_owner_scoped_and_fenced(container):
+    repo = container.chat_thread_store
+    thread = await container.chat_threads().create_thread("alice", "library")
+    assert not await repo.claim(thread.id, "bob", "bad", "1", "hello")
+    assert await repo.claim(thread.id, "alice", "first", "1", "hello")
+    await repo.release(thread.id, "alice", "wrong")
+    assert not await repo.claim(thread.id, "alice", "second", "2", "hello")
+    await repo.release(thread.id, "alice", "first")
+    assert await repo.claim(thread.id, "alice", "second", "2", "hello")

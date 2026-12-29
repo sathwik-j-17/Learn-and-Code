@@ -316,34 +316,6 @@ class ChatWithItem:
 # --- library / study scope -------------------------------------------------------------
 
 
-def _terms(text: str) -> set[str]:
-    return {t for t in tokenize(text) if t not in _STOPWORDS and len(t) > 1}
-
-
-def retrieve_library(
-    items: Sequence[RawItemRecord], query: str, top_k: int = 6
-) -> list[RawItemRecord]:
-    """Simple keyword retrieval over stored items (no embeddings yet).
-
-    Title and tag matches weigh more than body matches; an item needs a title/tag hit or
-    two distinct body hits to count, so loosely related items are not cited.
-    """
-    q = _terms(query)
-    if not q:
-        return []
-    scored: list[tuple[float, int, RawItemRecord]] = []
-    for index, item in enumerate(items):
-        head = _terms(item.title) | _terms(" ".join(item.tags))
-        body = _terms(item.extracted_content[:2000])
-        head_hits = len(q & head)
-        body_hits = len(q & body)
-        if head_hits == 0 and body_hits < 2:
-            continue
-        scored.append((3 * head_hits + body_hits, -index, item))
-    scored.sort(key=lambda t: (t[0], t[1]), reverse=True)
-    return [item for _, _, item in scored[:top_k]]
-
-
 def format_sources(items: Sequence[RawItemRecord], snippet_chars: int = 600) -> str:
     if not items:
         return "(No matching items in the radar. Answer from general knowledge, labelled.)"

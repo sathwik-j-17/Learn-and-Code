@@ -45,7 +45,7 @@ export function useSearch(onResults: (items: FeedItem[]) => void, onClear: () =>
     try {
       const res: SearchResponse =
         mode === 'web'
-          ? await searchWeb(q)
+          ? await searchWeb(q, { kind: useKind, sinceDays: useSince })
           : await searchLocal(q, { kind: useKind, sinceDays: useSince })
       if (mine !== generation.current) return
       setActive(q)
@@ -66,13 +66,15 @@ export function useSearch(onResults: (items: FeedItem[]) => void, onClear: () =>
 
   /** Change the type filter; re-runs the current search when one is on screen. */
   function setKind(next: TypeFilter) {
+    if (busy) return
     setKindState(next)
-    if (active) void run('local', { kind: next })
+    if (active) void run(info?.mode ?? 'local', { kind: next })
   }
 
   function setSinceDays(next: number | null) {
+    if (busy) return
     setSinceDaysState(next)
-    if (active) void run('local', { sinceDays: next })
+    if (active) void run(info?.mode ?? 'local', { sinceDays: next })
   }
 
   function clear() {
