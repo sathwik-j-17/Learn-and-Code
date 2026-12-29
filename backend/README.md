@@ -82,8 +82,18 @@ Implement the `Collector` port (`async def collect() -> Sequence[CollectedItem]`
 
 ## Hybrid retrieval rollout
 
-Start in lexical mode with both Qdrant settings empty. For a disposable Qdrant Cloud cluster, configure QDRANT_URL and QDRANT_API_KEY on the worker. Use an HTTPS gateway and a pinned model that accepts dimensions. Set distinct versioned collection names for each deployment. Run uv run python -m app.index_worker from backend. This command creates missing collections and starts a potentially billable historical backfill. Run only one index generation at a time per Mongo database.
+The default embedding provider is FastEmbed on CPU. From backend run `uv sync` and then `uv run python -m app.adapters.embeddings.local` once on each host with Qdrant enabled. This downloads the public quantized BAAI/bge-base-en-v1.5 weights into the ignored data/models directory. Persist that cache across restarts. Normal inference loads only cached files and never falls back to a hosted provider. The API still uses Langfuse for generation. The local index worker does not require a gateway key.
+
+Use EMBEDDING_PROVIDER=fastembed, EMBEDDING_MODEL=BAAI/bge-base-en-v1.5, EMBEDDING_DIMENSIONS=768 and EMBEDDING_VERSION=v2. Use radar_items_v2 and radar_chunks_v2 for this generation. Do not reuse the old 1536-dimensional collections. Queries use the BGE retrieval instruction and a bounded process-local cache. Passage text and its title and section prefix share 510 WordPiece tokens, reserving two special tokens.
+
+Set QDRANT_URL and QDRANT_API_KEY on the worker. Run `uv run python -m app.index_worker` to create missing collections and continuously process eligible Mongo records. Leave Qdrant settings empty for lexical search only. The optional langfuse embedding provider requires explicit selection, a compatible model, dimensions, new collection names and gateway credentials. It may incur charges.
 
 Monitor raw_items.indexed_tag, indexed_revision, chunk_count, index_error and index_attempts. Missing tags and changed content trigger indexing. Leases expire after ten minutes. Failed jobs use capped exponential backoff. Chunk offsets refer to original Mongo text. The splitter uses bounded lexical tokens, heading and paragraph boundaries. It does not extract PDFs. Qdrant stores vectors and metadata. Temporary web items stay out of the index.
 
 After checking coverage and sample results, point the API at the same collections with a read key. Search falls back to Mongo on outage. For model or chunker changes use fresh collection names and a new EMBEDDING_VERSION. Retain previous collections for rollback. Stale revisions are filtered during hydration. Physical removal of orphaned points and old generations needs a separate cleanup job. Never run two generations of workers concurrently against one set of indexing markers.
+
+### Bounded local migration
+
+Run `uv run python scripts/migrate_qdrant.py` for a read-only comparison of Mongo records with actual Qdrant point IDs. It loads the cached tokenizer and scans both collections, retaining point IDs in memory. Use this for a moderate corpus during a quiet window. The report counts complete records, missing records and obsolete points. It never deletes data.
+
+Add `--apply 10` to index up to ten incomplete public items using local CPU inference. Run the read-only command again to verify. A retry repairs incomplete documents with deterministic IDs. Use separate collections for every embedding generation. The command refuses mixed generations and hosted inference. It leaves Mongo unchanged, so the continuous worker may re-embed those same documents once to set its own checkpoints.

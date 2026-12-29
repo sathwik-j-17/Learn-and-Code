@@ -131,3 +131,35 @@ def test_rejects_partial_configuration():
         IsolatedSettings(qdrant_url="https://qdrant.test")
     with pytest.raises(ValueError):
         IsolatedSettings(chunk_target_tokens=64, chunk_overlap_tokens=64)
+
+
+async def test_migration_resumes_and_repairs_partial_item(index):
+    from dataclasses import asdict
+
+    from scripts.migrate_qdrant import migrate
+
+    class Rows:
+        collected_at = utc_now()
+
+        def find(self):
+            return self
+
+        async def sort(self, *args):
+            for i, origin in enumerate(("collected", "web", "collected")):
+                item = _item(str(i), "Vector database", "retrieval " * 200)
+                item.collected_at = self.collected_at
+                yield {**asdict(item), "_id": item.id, "origin": origin}
+
+    rows = Rows()
+    assert (await migrate(index, rows))["remaining"] == 2
+    assert (await index.db.count(index.items)).count == 0
+    first = await migrate(index, rows, 1)
+    assert first["written"] == 1 and first["remaining"] == 1
+    second = await migrate(index, rows, 1)
+    assert second["written"] == 1 and second["remaining"] == 0
+    assert (await migrate(index, rows, 10))["written"] == 0
+    points, _ = await index.db.scroll(index.chunks, limit=1)
+    await index.db.delete(index.chunks, [points[0].id], wait=True)
+    assert (await migrate(index, rows, 1))["written"] == 1
+    assert (await migrate(index, rows))["complete_before"] == 2
+    assert (await index.db.count(index.items)).count == 2

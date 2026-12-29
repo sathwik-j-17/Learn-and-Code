@@ -10,15 +10,19 @@ from qdrant_client import AsyncQdrantClient
 from qdrant_client import models as m
 
 from app.adapters.embeddings.gateway import GatewayEmbedder
+from app.adapters.embeddings.local import LocalEmbedder
 from app.application.embeddings import embedding_text, passages, revision
 from app.core.settings import Settings
 from app.domain.entities import RawItemRecord, utc_now
 from app.domain.enums import kind_for
 from app.domain.ports import Embedder
+from app.domain.query import STOP_WORDS
 
 
 def sparse(text: str, query: bool = False) -> m.SparseVector:
     tokens = re.findall(r"[\w]+(?:[.+-]\w+)*", text.casefold())
+    if query:
+        tokens = [t for t in tokens if t not in STOP_WORDS and len(t) > 1]
     counts = Counter(
         int.from_bytes(hashlib.blake2s(t.encode(), digest_size=4).digest(), "big") for t in tokens
     )
@@ -44,7 +48,9 @@ class KnowledgeIndex:
         self.db = client or AsyncQdrantClient(
             url=cfg.qdrant_url, api_key=cfg.qdrant_api_key, timeout=15
         )
-        self.embedder = embedder or GatewayEmbedder(cfg)
+        self.embedder = embedder or (
+            LocalEmbedder(cfg) if cfg.embedding_provider == "fastembed" else GatewayEmbedder(cfg)
+        )
         self.items = cfg.qdrant_items_collection
         self.chunks = cfg.qdrant_chunks_collection
         self.tag = (
@@ -93,10 +99,40 @@ class KnowledgeIndex:
                     )
                     await self.db.create_payload_index(name, key, field_schema=schema, wait=True)
 
+    def representations(self, raw: RawItemRecord) -> list[tuple[str, dict]]:
+        parts = passages(raw, self.cfg.chunk_target_tokens, self.cfg.chunk_overlap_tokens)
+        local = self.embedder if isinstance(self.embedder, LocalEmbedder) else None
+        description = embedding_text(raw)
+        rows = [(local.trim(description) if local else description, {})]
+        for part in parts:
+            fragments = (
+                local.split(
+                    raw.title, part, self.cfg.chunk_target_tokens, self.cfg.chunk_overlap_tokens
+                )
+                if local
+                else [(f"{raw.title[:300]}\n{part.section}\n{part.text}", part)]
+            )
+            for text, p in fragments:
+                rows.append(
+                    (
+                        text,
+                        {
+                            "section": p.section,
+                            "start": p.start,
+                            "end": p.end,
+                            "chunk_index": len(rows) - 1,
+                        },
+                    )
+                )
+        return rows
+
+    def point_id(self, item_id: str, rev: str, i: int) -> str:
+        return str(uuid5(NAMESPACE_URL, f"{item_id}:{self.tag}:{rev}:{i}"))
+
     async def index(self, raw: RawItemRecord) -> int:
         if raw.origin == "web":
             raise ValueError("Temporary web results are excluded")
-        parts = passages(raw, self.cfg.chunk_target_tokens, self.cfg.chunk_overlap_tokens)
+        rows = self.representations(raw)
         rev = revision(raw)
         date = raw.published_at or raw.collected_at
         base = {
@@ -106,28 +142,23 @@ class KnowledgeIndex:
             "kind": kind_for(raw.source_type).value,
             "source": raw.source_type.value,
             "topics": raw.tags,
+            "embedding_model": self.embedder.model,
+            "embedding_version": self.cfg.embedding_version,
             "visibility": "public",
             "origin": raw.origin,
             "published_at": (
                 date if date.tzinfo else date.replace(tzinfo=timezone.utc)
             ).isoformat(),
         }
-        rows = [(embedding_text(raw), {})] + [
-            (
-                f"{raw.title[:300]}\n{p.section}\n{p.text}",
-                {"section": p.section, "start": p.start, "end": p.end, "chunk_index": i},
-            )
-            for i, p in enumerate(parts)
-        ]
         for offset in range(0, len(rows), 32):
             batch = rows[offset : offset + 32]
             vectors = await self.embedder.embed_documents([text for text, _ in batch])
             points = []
             for i, ((text, meta), vector) in enumerate(zip(batch, vectors, strict=True), offset):
-                point_id = uuid5(NAMESPACE_URL, f"{raw.id}:{self.tag}:{rev}:{i}")
+                point_id = self.point_id(raw.id, rev, i)
                 points.append(
                     m.PointStruct(
-                        id=str(point_id),
+                        id=point_id,
                         payload={**base, **meta},
                         vector={"dense": vector, "sparse": sparse(text)},
                     )
@@ -136,7 +167,7 @@ class KnowledgeIndex:
                 await self.db.upsert(self.items, [points.pop(0)], wait=True)
             if points:
                 await self.db.upsert(self.chunks, points, wait=True)
-        return len(parts)
+        return len(rows) - 1
 
     async def query(
         self,
