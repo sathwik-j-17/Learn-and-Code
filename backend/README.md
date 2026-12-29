@@ -91,3 +91,9 @@ Set QDRANT_URL and QDRANT_API_KEY on the worker. Run `uv run python -m app.index
 Monitor raw_items.indexed_tag, indexed_revision, chunk_count, index_error and index_attempts. Missing tags and changed content trigger indexing. Leases expire after ten minutes. Failed jobs use capped exponential backoff. Chunk offsets refer to original Mongo text. The splitter uses bounded lexical tokens, heading and paragraph boundaries. It does not extract PDFs. Qdrant stores vectors and metadata. Temporary web items stay out of the index.
 
 After checking coverage and sample results, point the API at the same collections with a read key. Search falls back to Mongo on outage. For model or chunker changes use fresh collection names and a new EMBEDDING_VERSION. Retain previous collections for rollback. Stale revisions are filtered during hydration. Physical removal of orphaned points and old generations needs a separate cleanup job. Never run two generations of workers concurrently against one set of indexing markers.
+
+### Bounded local migration
+
+Run `uv run python scripts/migrate_qdrant.py` for a read-only comparison of Mongo records with actual Qdrant point IDs. It loads the cached tokenizer and scans both collections, retaining point IDs in memory. Use this for a moderate corpus during a quiet window. The report counts complete records, missing records and obsolete points. It never deletes data.
+
+Add `--apply 10` to index up to ten incomplete public items using local CPU inference. Run the read-only command again to verify. A retry repairs incomplete documents with deterministic IDs. Use separate collections for every embedding generation. The command refuses mixed generations and hosted inference. It leaves Mongo unchanged, so the continuous worker may re-embed those same documents once to set its own checkpoints.

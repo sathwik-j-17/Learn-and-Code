@@ -99,27 +99,8 @@ class KnowledgeIndex:
                     )
                     await self.db.create_payload_index(name, key, field_schema=schema, wait=True)
 
-    async def index(self, raw: RawItemRecord) -> int:
-        if raw.origin == "web":
-            raise ValueError("Temporary web results are excluded")
+    def representations(self, raw: RawItemRecord) -> list[tuple[str, dict]]:
         parts = passages(raw, self.cfg.chunk_target_tokens, self.cfg.chunk_overlap_tokens)
-        rev = revision(raw)
-        date = raw.published_at or raw.collected_at
-        base = {
-            "item_id": raw.id,
-            "revision": rev,
-            "tag": self.tag,
-            "kind": kind_for(raw.source_type).value,
-            "source": raw.source_type.value,
-            "topics": raw.tags,
-            "embedding_model": self.embedder.model,
-            "embedding_version": self.cfg.embedding_version,
-            "visibility": "public",
-            "origin": raw.origin,
-            "published_at": (
-                date if date.tzinfo else date.replace(tzinfo=timezone.utc)
-            ).isoformat(),
-        }
         local = self.embedder if isinstance(self.embedder, LocalEmbedder) else None
         description = embedding_text(raw)
         rows = [(local.trim(description) if local else description, {})]
@@ -143,15 +124,41 @@ class KnowledgeIndex:
                         },
                     )
                 )
+        return rows
+
+    def point_id(self, item_id: str, rev: str, i: int) -> str:
+        return str(uuid5(NAMESPACE_URL, f"{item_id}:{self.tag}:{rev}:{i}"))
+
+    async def index(self, raw: RawItemRecord) -> int:
+        if raw.origin == "web":
+            raise ValueError("Temporary web results are excluded")
+        rows = self.representations(raw)
+        rev = revision(raw)
+        date = raw.published_at or raw.collected_at
+        base = {
+            "item_id": raw.id,
+            "revision": rev,
+            "tag": self.tag,
+            "kind": kind_for(raw.source_type).value,
+            "source": raw.source_type.value,
+            "topics": raw.tags,
+            "embedding_model": self.embedder.model,
+            "embedding_version": self.cfg.embedding_version,
+            "visibility": "public",
+            "origin": raw.origin,
+            "published_at": (
+                date if date.tzinfo else date.replace(tzinfo=timezone.utc)
+            ).isoformat(),
+        }
         for offset in range(0, len(rows), 32):
             batch = rows[offset : offset + 32]
             vectors = await self.embedder.embed_documents([text for text, _ in batch])
             points = []
             for i, ((text, meta), vector) in enumerate(zip(batch, vectors, strict=True), offset):
-                point_id = uuid5(NAMESPACE_URL, f"{raw.id}:{self.tag}:{rev}:{i}")
+                point_id = self.point_id(raw.id, rev, i)
                 points.append(
                     m.PointStruct(
-                        id=str(point_id),
+                        id=point_id,
                         payload={**base, **meta},
                         vector={"dense": vector, "sparse": sparse(text)},
                     )
