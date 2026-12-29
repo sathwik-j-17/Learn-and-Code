@@ -71,9 +71,12 @@ describe('Omnibox with results bar', () => {
     expect(await screen.findByText(/1 radar post/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Search the web' }))
-    expect(searchWeb).toHaveBeenCalledWith('llama')
+    expect(searchWeb).toHaveBeenCalledWith('llama', { kind: 'all', sinceDays: null })
     expect(await screen.findByText(/2 result\(s\) from the web/)).toBeInTheDocument()
     expect(screen.getByText(/Unavailable right now: github/)).toBeInTheDocument()
+    await user.selectOptions(screen.getByRole('combobox'), '7')
+    expect(searchWeb).toHaveBeenLastCalledWith('llama', { kind: 'all', sinceDays: 7 })
+    expect(searchLocal).toHaveBeenCalledTimes(1)
     expect(onResults).toHaveBeenLastCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'b' })]))
   })
 

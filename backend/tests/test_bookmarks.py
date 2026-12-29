@@ -47,10 +47,10 @@ class FakeLive:
     def __init__(self, items: list[RawItemRecord]) -> None:
         self.items = items
 
-    def is_cached(self, query: str) -> bool:
+    def is_cached(self, query: str, kinds=frozenset()) -> bool:
         return True
 
-    async def execute(self, query: str) -> LiveSearchResult:
+    async def execute(self, query: str, filters=None) -> LiveSearchResult:
         return LiveSearchResult(query=query, items=self.items, cached=True)
 
 

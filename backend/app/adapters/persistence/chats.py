@@ -2,7 +2,7 @@
 
 import re
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import uuid4
 
 from beanie import PydanticObjectId
@@ -17,6 +17,7 @@ from app.domain.chat import (
     ChatThreadMode,
     ChatTurnRecord,
 )
+from app.domain.entities import utc_now
 
 _OBJECT_ID_ERRORS = (InvalidId, ValueError, TypeError)
 
@@ -136,6 +137,35 @@ def _after_cursor(thread: ChatThread, cursor: str | None) -> bool:
 
 
 class MongoChatThreadRepository:
+    async def claim(
+        self, thread_id: str, user_id: str, lease: str, client_id: str, question: str
+    ) -> bool:
+        now = utc_now()
+        result = await ChatThreadDocument.get_pymongo_collection().update_one(
+            {
+                "_id": _parse_id(thread_id),
+                "user_id": user_id,
+                "$or": [{"pending": {"$exists": False}}, {"pending.until": {"$lte": now}}],
+            },
+            {
+                "$set": {
+                    "pending": {
+                        "lease": lease,
+                        "client_id": client_id,
+                        "question": question,
+                        "until": now + timedelta(minutes=5),
+                    }
+                }
+            },
+        )
+        return result.matched_count == 1
+
+    async def release(self, thread_id: str, user_id: str, lease: str) -> None:
+        await ChatThreadDocument.get_pymongo_collection().update_one(
+            {"_id": _parse_id(thread_id), "user_id": user_id, "pending.lease": lease},
+            {"$unset": {"pending": ""}},
+        )
+
     async def create(self, thread: ChatThread) -> ChatThread:
         doc = ChatThreadDocument(
             user_id=thread.user_id,
@@ -174,6 +204,7 @@ class MongoChatThreadRepository:
         mode: str | None = None,
         item_id: str | None = None,
         thread_ids: Sequence[str] | None = None,
+        title_query: str = "",
         hide_empty: bool = True,
         limit: int = 30,
         cursor: str | None = None,
@@ -187,24 +218,40 @@ class MongoChatThreadRepository:
             query["last_seq"] = {"$gt": 0}
         if thread_ids is not None:
             object_ids = [oid for oid in (_parse_id(i) for i in thread_ids) if oid]
-            if not object_ids:
+            options = [{"_id": {"$in": object_ids}}]
+            if title_query:
+                pattern = {"$regex": re.escape(title_query), "$options": "i"}
+                options.extend([{"title": pattern}, {"item_title": pattern}])
+            query["$and"] = [{"$or": options}]
+        decoded = decode_cursor(cursor) if cursor else None
+        if decoded:
+            pinned, updated, created, previous = decoded
+            oid = _parse_id(previous)
+            if oid is None:
                 return [], None
-            query["_id"] = {"$in": object_ids}
+            query["$or"] = [
+                {"pinned": {"$lt": pinned}},
+                {"pinned": pinned, "updated_at": {"$lt": updated}},
+                {"pinned": pinned, "updated_at": updated, "created_at": {"$lt": created}},
+                {
+                    "pinned": pinned,
+                    "updated_at": updated,
+                    "created_at": created,
+                    "_id": {"$lt": oid},
+                },
+            ]
         docs = (
             await ChatThreadDocument.find(query)
             .sort([("pinned", -1), ("updated_at", -1), ("created_at", -1), ("_id", -1)])
+            .limit(limit + 1)
             .to_list()
         )
         threads = [_thread_from_doc(doc) for doc in docs]
-        if cursor:
-            threads = [t for t in threads if _after_cursor(t, cursor)]
         page = threads[:limit]
         next_cursor = encode_cursor(page[-1]) if len(threads) > limit else None
         return page, next_cursor
 
-    async def find_item_thread(
-        self, user_id: str, mode: str, item_id: str
-    ) -> ChatThread | None:
+    async def find_item_thread(self, user_id: str, mode: str, item_id: str) -> ChatThread | None:
         doc = await ChatThreadDocument.find_one(
             ChatThreadDocument.user_id == user_id,
             ChatThreadDocument.mode == mode,
@@ -346,7 +393,9 @@ class MongoChatTurnRepository:
         if seq_filter:
             query["seq"] = seq_filter
         finder = ChatTurnDocument.find(query)
-        if limit is not None:
+        if limit is not None and after_seq is not None:
+            docs = await finder.sort(+ChatTurnDocument.seq).limit(limit).to_list()
+        elif limit is not None:
             # Newest page first, then reverse so the UI still reads oldest to newest.
             docs = await finder.sort(-ChatTurnDocument.seq).limit(limit).to_list()
             docs.reverse()
@@ -358,24 +407,12 @@ class MongoChatTurnRepository:
         text = query.strip()
         if not text:
             return []
-        docs = await ChatTurnDocument.find(
-            {"user_id": user_id, "$text": {"$search": text}}
-        ).to_list()
-        seen: list[str] = []
-        for doc in docs:
-            if doc.thread_id not in seen:
-                seen.append(doc.thread_id)
-        threads = await ChatThreadDocument.find(
-            {
-                "user_id": user_id,
-                "title": {"$regex": re.escape(text), "$options": "i"},
-            }
-        ).to_list()
-        for doc in threads:
-            thread_id = str(doc.id)
-            if thread_id not in seen:
-                seen.append(thread_id)
-        return seen
+        pipeline = [
+            {"$match": {"user_id": user_id, "$text": {"$search": text}}},
+            {"$group": {"_id": "$thread_id"}},
+        ]
+        rows = await ChatTurnDocument.aggregate(pipeline).to_list()
+        return [row["_id"] for row in rows]
 
     async def delete_for_thread(self, thread_id: str, user_id: str) -> None:
         await ChatTurnDocument.find(
@@ -390,6 +427,21 @@ class MongoChatTurnRepository:
 class InMemoryChatThreadRepository:
     def __init__(self) -> None:
         self._threads: dict[str, ChatThread] = {}
+        self._leases: dict[tuple[str, str], str] = {}
+
+    async def claim(
+        self, thread_id: str, user_id: str, lease: str, client_id: str, question: str
+    ) -> bool:
+        key = (thread_id, user_id)
+        if key in self._leases or not await self.get(thread_id, user_id):
+            return False
+        self._leases[key] = lease
+        return True
+
+    async def release(self, thread_id: str, user_id: str, lease: str) -> None:
+        key = (thread_id, user_id)
+        if self._leases.get(key) == lease:
+            del self._leases[key]
 
     async def create(self, thread: ChatThread) -> ChatThread:
         if thread.mode.value in {"post", "paper"} and thread.item_id:
@@ -432,6 +484,7 @@ class InMemoryChatThreadRepository:
         mode: str | None = None,
         item_id: str | None = None,
         thread_ids: Sequence[str] | None = None,
+        title_query: str = "",
         hide_empty: bool = True,
         limit: int = 30,
         cursor: str | None = None,
@@ -445,7 +498,12 @@ class InMemoryChatThreadRepository:
             rows = [t for t in rows if t.last_seq > 0]
         if thread_ids is not None:
             allowed = set(thread_ids)
-            rows = [t for t in rows if t.id in allowed]
+            needle = title_query.casefold()
+            rows = [
+                t
+                for t in rows
+                if t.id in allowed or (needle and needle in f"{t.title} {t.item_title}".casefold())
+            ]
         rows.sort(key=lambda t: (t.pinned, t.updated_at, t.created_at, t.id), reverse=True)
         if cursor:
             rows = [t for t in rows if _after_cursor(t, cursor)]
@@ -453,9 +511,7 @@ class InMemoryChatThreadRepository:
         next_cursor = encode_cursor(page[-1]) if len(rows) > limit else None
         return page, next_cursor
 
-    async def find_item_thread(
-        self, user_id: str, mode: str, item_id: str
-    ) -> ChatThread | None:
+    async def find_item_thread(self, user_id: str, mode: str, item_id: str) -> ChatThread | None:
         for thread in self._threads.values():
             if (
                 thread.user_id == user_id
@@ -575,18 +631,14 @@ class InMemoryChatTurnRepository:
         after_seq: int | None = None,
         limit: int | None = None,
     ) -> Sequence[ChatTurnRecord]:
-        rows = [
-            t
-            for t in self._turns
-            if t.thread_id == thread_id and t.user_id == user_id
-        ]
+        rows = [t for t in self._turns if t.thread_id == thread_id and t.user_id == user_id]
         if before_seq is not None:
             rows = [t for t in rows if t.seq < before_seq]
         if after_seq is not None:
             rows = [t for t in rows if t.seq > after_seq]
         rows.sort(key=lambda t: t.seq)
         if limit is not None:
-            rows = rows[-limit:]
+            rows = rows[:limit] if after_seq is not None else rows[-limit:]
         return rows
 
     async def search_thread_ids(self, user_id: str, query: str) -> Sequence[str]:
@@ -604,9 +656,7 @@ class InMemoryChatTurnRepository:
 
     async def delete_for_thread(self, thread_id: str, user_id: str) -> None:
         self._turns = [
-            t
-            for t in self._turns
-            if not (t.thread_id == thread_id and t.user_id == user_id)
+            t for t in self._turns if not (t.thread_id == thread_id and t.user_id == user_id)
         ]
 
     async def delete_for_user(self, user_id: str) -> None:

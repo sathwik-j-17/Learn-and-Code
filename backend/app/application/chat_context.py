@@ -1,8 +1,7 @@
 """Build the dialogue the model sees: summary, leftover questions, recent turns.
 
 Raw turns stay the record. The summary is only a cache for older turns. Token
-budget is estimated from characters, because Groq's free tier is tight on tokens
-per minute.
+budget is estimated from characters.
 """
 
 from __future__ import annotations

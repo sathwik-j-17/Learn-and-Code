@@ -174,6 +174,11 @@ class UserRepository(Protocol):
 class ChatThreadRepository(Protocol):
     """Per-user conversation metadata. Every read and write filters ``user_id``."""
 
+    async def claim(self, thread_id: str, user_id: str, lease: str, client_id: str,
+                    question: str) -> bool: ...
+
+    async def release(self, thread_id: str, user_id: str, lease: str) -> None: ...
+
     async def create(self, thread: ChatThread) -> ChatThread:
         ...
 
@@ -187,6 +192,7 @@ class ChatThreadRepository(Protocol):
         mode: str | None = None,
         item_id: str | None = None,
         thread_ids: Sequence[str] | None = None,
+        title_query: str = "",
         hide_empty: bool = True,
         limit: int = 30,
         cursor: str | None = None,

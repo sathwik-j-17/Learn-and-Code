@@ -6,7 +6,7 @@ import pytest
 from httpx import AsyncClient
 
 from app.adapters.llm.prompt_guard import GatewayPromptGuard
-from app.application.chat import StudyChat, retrieve_library
+from app.application.chat import StudyChat
 from app.domain.entities import ChatMessage, ChatReply, RawItemRecord, utc_now
 from app.domain.enums import ProcessingStatus, SourceType
 from app.domain.errors import LlmBudgetExceededError
@@ -177,13 +177,17 @@ async def test_retrieved_text_is_spotlighted_and_output_checked(container):
     assert "[1]" in outcome.reply.content and "[9]" not in outcome.reply.content
 
 
-def test_retrieval_prefers_title_hits():
+async def test_retrieval_prefers_title_hits(container):
     pool = [
         _item("a", "Cooking pasta", "vector database mention"),
         _item("b", "Vector database benchmarks"),
     ]
-    assert [i.id for i in retrieve_library(pool, "vector database")] == ["b", "a"]
-    assert retrieve_library(pool, "the of and") == []
+    for item in pool:
+        await container.raw_items.save(item)
+    search = container.local_search()
+    result = await search.execute("vector database")
+    assert result.hits[0].record.id == "b"
+    assert not (await search.execute("the of and")).hits
 
 
 @pytest.mark.parametrize(

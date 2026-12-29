@@ -11,6 +11,7 @@ from uuid import uuid4
 from app.adapters.persistence.chats import DuplicateItemThreadError, DuplicateTurnError
 from app.application.ask_concept import ConceptChat
 from app.application.chat import (
+    ChatGenerationError,
     ChatOutcome,
     ChatSource,
     ChatWithItem,
@@ -103,7 +104,6 @@ class ChatThreads:
         study_chat: StudyChat,
         llm: LlmClient | None = None,
         jobs: set[asyncio.Task] | None = None,
-        busy: set[str] | None = None,
         concept_chat: ConceptChat | None = None,
     ) -> None:
         self._concept_chat = concept_chat
@@ -114,7 +114,6 @@ class ChatThreads:
         self._study_chat = study_chat
         self._llm = llm
         self._jobs = jobs if jobs is not None else set()
-        self._busy = busy if busy is not None else set()
 
     async def list_threads(
         self,
@@ -130,19 +129,12 @@ class ChatThreads:
         thread_ids = None
         if query and query.strip():
             thread_ids = list(await self._turns.search_thread_ids(user_id, query))
-            titled, _ = await self._threads.list_for_user(
-                user_id, mode=mode, item_id=item_id, hide_empty=hide_empty, limit=200
-            )
-            needle = query.strip().lower()
-            for thread in titled:
-                hay = f"{thread.title} {thread.item_title}".lower()
-                if needle in hay and thread.id not in thread_ids:
-                    thread_ids.append(thread.id)
         return await self._threads.list_for_user(
             user_id,
             mode=mode,
             item_id=item_id,
             thread_ids=thread_ids,
+            title_query=(query or "").strip(),
             hide_empty=hide_empty,
             limit=limit,
             cursor=cursor,
@@ -243,14 +235,23 @@ class ChatThreads:
             return ChatTurnResult(
                 thread=thread, outcome=turn_as_outcome(existing), turn=existing
             )
-        if thread.id in self._busy:
+        lease = str(uuid4())
+        if not await self._threads.claim(thread.id, user_id, lease, token, question):
             raise ChatThreadBusyError(thread.id)
-        self._busy.add(thread.id)
         try:
             thread = await self._owned(user_id, thread_id)
-            return await self._generate(thread, user_id, question, token)
+            # Another worker could have finished between the optimistic lookup and claim.
+            existing = await self._turns.find_by_client_id(thread.id, user_id, token)
+            if existing is not None:
+                return ChatTurnResult(
+                    thread=thread, outcome=turn_as_outcome(existing), turn=existing
+                )
+            return await asyncio.wait_for(
+                self._generate(thread, user_id, question, token), timeout=270)
+        except asyncio.TimeoutError as exc:
+            raise ChatGenerationError("Generation timed out") from exc
         finally:
-            self._busy.discard(thread.id)
+            await self._threads.release(thread.id, user_id, lease)
 
     async def patch_thread(
         self,
@@ -360,7 +361,7 @@ class ChatThreads:
         outcome: ChatOutcome,
     ) -> ChatTurnRecord:
         usage = outcome.reply.usage
-        fresh = await self._threads.get(thread.id, user_id) or thread
+        fresh = await self._owned(user_id, thread.id)
         seq = fresh.last_seq + 1
         turn = ChatTurnRecord(
             id="",
@@ -412,7 +413,9 @@ class ChatThreads:
                 logger.info("chat_summary_skipped thread=%s reason=budget", thread_id)
                 return
             turns = list(
-                await self._turns.list_for_thread(thread_id, user_id, limit=80)
+                await self._turns.list_for_thread(
+                    thread_id, user_id, after_seq=thread.summary_through_seq, limit=80
+                )
             )
             batch = turns_ready_to_summarise(turns, thread.summary_through_seq)
             if not batch:

@@ -94,8 +94,13 @@ class LocalSearch:
             seen = set()
             for rank, row in enumerate(indexed, 1):
                 item = pool.get(row["item_id"])
-                if (not item or item.id in seen or item.origin != "collected"
-                        or revision(item) != row["revision"] or not _passes(item, filters, now)):
+                if (
+                    not item
+                    or item.id in seen
+                    or item.origin != "collected"
+                    or revision(item) != row["revision"]
+                    or not _passes(item, filters, now)
+                ):
                     continue
                 seen.add(item.id)
                 hit = fused.get(item.id)
@@ -113,8 +118,13 @@ class LocalSearch:
             return []
         try:
             return await asyncio.wait_for(
-                self._semantic.query(query, limit, kinds=filters.kinds,
-                    sources=filters.source_types, days=filters.since_days),
+                self._semantic.query(
+                    query,
+                    limit,
+                    kinds=filters.kinds,
+                    sources=filters.source_types,
+                    days=filters.since_days,
+                ),
                 self._semantic.cfg.retrieval_timeout_seconds,
             )
         except Exception as exc:
@@ -154,6 +164,17 @@ class LiveSearchResult:
     cached: bool = False
 
 
+LIVE_KINDS = {
+    "hf_papers": "paper",
+    "arxiv": "paper",
+    "hf_models": "model",
+    "hf_datasets": "model",
+    "github": "repo",
+    "hacker_news": "discussion",
+    "tavily": "news",
+}
+
+
 class LiveSearch:
     """Fan out to every live source in parallel (timeout each), store results with the
     collection dedup, cache the result ids per query. Concurrent identical queries share
@@ -174,29 +195,40 @@ class LiveSearch:
         self._timeout = timeout_seconds
         self._clock = clock
         self._max_entries = max_entries
-        self._cache: dict[str, tuple[float, list[str], list[SourceOutcome]]] = {}
-        self._inflight: dict[str, asyncio.Task[LiveSearchResult]] = {}
+        self._cache: dict[
+            tuple[str, frozenset[str]], tuple[float, list[str], list[SourceOutcome]]
+        ] = {}
+        self._inflight: dict[tuple[str, frozenset[str]], asyncio.Task[LiveSearchResult]] = {}
 
-    def is_cached(self, query: str) -> bool:
-        hit = self._cache.get(normalize_query(query))
+    def is_cached(self, query: str, kinds: frozenset[str] = frozenset()) -> bool:
+        hit = self._cache.get((normalize_query(query), kinds))
         return bool(hit and self._clock() - hit[0] < self._ttl)
 
-    async def execute(self, query: str) -> LiveSearchResult:
+    async def execute(self, query: str, filters: SearchFilters | None = None) -> LiveSearchResult:
+        filters = filters or SearchFilters()
         q = normalize_query(query)
-        hit = self._cache.get(q)
+        key = (q, filters.kinds)
+        hit = self._cache.get(key)
         if hit and self._clock() - hit[0] < self._ttl:
             batch = {r.id: r for r in await self._raw_items.get_many(hit[1])}
-            found = [batch[x] for x in hit[1] if x in batch]
-            return LiveSearchResult(q, [i for i in found if i], hit[2], cached=True)
-        task = self._inflight.get(q)
-        if task is None:
-            task = asyncio.ensure_future(self._fan_out(q))
-            self._inflight[q] = task
-            task.add_done_callback(lambda _: self._inflight.pop(q, None))
-        return await asyncio.shield(task)
+            result = LiveSearchResult(q, [batch[x] for x in hit[1] if x in batch], hit[2], True)
+        else:
+            task = self._inflight.get(key)
+            if task is None:
+                task = asyncio.create_task(self._fan_out(q, filters.kinds))
+                self._inflight[key] = task
+                task.add_done_callback(lambda _: self._inflight.pop(key, None))
+            result = await asyncio.shield(task)
+        now = utc_now()
+        eligible = [r for r in result.items if _passes(r, filters, now)]
+        parsed = parse_query(q)
+        ranked = rank_candidates(parsed, eligible, now=now)
+        order = {h.record.id: i for i, h in enumerate(ranked)}
+        eligible.sort(key=lambda r: order.get(r.id, len(order)))
+        return LiveSearchResult(q, eligible, result.sources, result.cached)
 
-    async def _fan_out(self, q: str) -> LiveSearchResult:
-        names = list(self._sources)
+    async def _fan_out(self, q: str, kinds: frozenset[str]) -> LiveSearchResult:
+        names = [n for n in self._sources if not kinds or LIVE_KINDS.get(n) in kinds]
         parsed = parse_query(q)
         if parsed.is_empty:
             return LiveSearchResult(q)
@@ -232,5 +264,5 @@ class LiveSearch:
         if any(o.status == "ok" for o in outcomes):
             if len(self._cache) >= self._max_entries:
                 self._cache.pop(next(iter(self._cache)))
-            self._cache[q] = (self._clock(), [i.id for i in items], outcomes)
+            self._cache[(q, kinds)] = (self._clock(), [i.id for i in items], outcomes)
         return LiveSearchResult(q, items, outcomes)

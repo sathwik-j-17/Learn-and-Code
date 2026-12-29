@@ -119,7 +119,6 @@ class AppContainer:
     bookmark_store: BookmarkRepository = field(default_factory=InMemoryBookmarkRepository)
     feedback_store: FeedbackRepository = field(default_factory=InMemoryFeedbackRepository)
     chat_jobs: set[asyncio.Task] = field(default_factory=set, repr=False)
-    chat_busy: set[str] = field(default_factory=set, repr=False)
     token_service: TokenService | None = None
     password_hasher: PasswordHasher | None = None
     refresh_codec: RefreshTokenCodec | None = None
@@ -334,7 +333,6 @@ class AppContainer:
             study_chat=self.study_chat(),
             llm=self._task_client("memory"),
             jobs=self.chat_jobs,
-            busy=self.chat_busy,
             concept_chat=self.concept_chat(),
         )
 

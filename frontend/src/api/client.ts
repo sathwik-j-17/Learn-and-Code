@@ -188,7 +188,7 @@ const SEARCH_KINDS: Record<TypeFilter, string | null> = {
   news: 'news,discussion',
 }
 
-/** Search saved items (no external calls). */
+/** Search the library with optional gateway embeddings. */
 export function searchLocal(q: string, options: SearchOptions = {}): Promise<SearchResponse> {
   const params = new URLSearchParams({ q, limit: String(options.limit ?? 20) })
   const kind = SEARCH_KINDS[options.kind ?? 'all']
@@ -198,8 +198,12 @@ export function searchLocal(q: string, options: SearchOptions = {}): Promise<Sea
 }
 
 /** "Search the web": fetch fresh results from HF, arXiv, HN, GitHub and Tavily if on (explicit only). */
-export function searchWeb(q: string): Promise<SearchResponse> {
-  return request<SearchResponse>('/api/v1/search/web?q=' + encodeURIComponent(q), {
+export function searchWeb(q: string, options: SearchOptions = {}): Promise<SearchResponse> {
+  const params = new URLSearchParams({ q })
+  const kind = SEARCH_KINDS[options.kind ?? 'all']
+  if (kind) params.set('kind', kind)
+  if (options.sinceDays) params.set('since_days', String(options.sinceDays))
+  return request<SearchResponse>('/api/v1/search/web?' + params.toString(), {
     method: 'POST',
   })
 }
