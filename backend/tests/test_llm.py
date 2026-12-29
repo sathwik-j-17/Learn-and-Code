@@ -4,15 +4,13 @@ import httpx
 import pytest
 
 from app.adapters.llm import (
-    FallbackLlmClient,
-    MockLlmClient,
     OpenAICompatibleLlmClient,
     UsageTracker,
     build_llm_client,
 )
 from app.adapters.llm.openai_compatible import parse_json_object
 from app.adapters.llm.usage import estimate_cost
-from app.domain.entities import ChatMessage, CollectedItem
+from app.domain.entities import CollectedItem
 from app.domain.enums import Category, SourceType
 from app.domain.errors import LlmRateLimitedError
 from tests.conftest import IsolatedSettings
@@ -133,52 +131,6 @@ async def test_explain_rejects_json_without_a_tldr():
 
 
 @pytest.mark.asyncio
-async def test_gpt_oss_gets_low_reasoning_effort():
-    seen = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen.update(json.loads(request.content))
-        return _completion("A short answer.")
-
-    client = _client(handler, name="groq", model="openai/gpt-oss-20b")
-    reply = await client.chat("system", [ChatMessage(role="user", content="hi")])
-    assert reply.content == "A short answer."
-    assert seen["reasoning_effort"] == "low"
-    assert seen["messages"][0] == {"role": "system", "content": "system"}
-
-
-@pytest.mark.asyncio
-async def test_fallback_uses_second_provider_and_logs_failure():
-    def failing(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(503, json={"error": "overloaded"})
-
-    def ok(request: httpx.Request) -> httpx.Response:
-        return _completion(json.dumps(GOOD_JSON))
-
-    usage = UsageTracker()
-    chain = FallbackLlmClient(
-        [
-            _client(failing, usage=usage, sleep=_no_sleep),
-            _client(ok, name="groq", model="openai/gpt-oss-20b", usage=usage),
-        ]
-    )
-    result = await chain.explain(ITEM)
-    assert result.model == "openai/gpt-oss-20b"
-    rows = {r["provider"]: r for r in usage.snapshot()["by_model"]}
-    assert rows["hf_router"]["failures"] == 3  # 503 is retried twice before falling back
-    assert rows["groq"]["calls"] == 1
-
-
-@pytest.mark.asyncio
-async def test_fallback_raises_when_all_fail():
-    def failing(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(500)
-
-    with pytest.raises(RuntimeError):
-        await FallbackLlmClient([_client(failing), _client(failing)]).explain(ITEM)
-
-
-@pytest.mark.asyncio
 async def test_missing_key_raises():
     client = _client(lambda r: _completion("{}"), api_key="")
     with pytest.raises(RuntimeError):
@@ -197,51 +149,48 @@ def test_estimate_cost():
     assert estimate_cost(2000, 500, 0.05, 0.10) == pytest.approx(0.00015)
 
 
-def test_factory_defaults_to_mock_without_keys():
-    assert isinstance(build_llm_client(IsolatedSettings()), MockLlmClient)
-    no_keys = IsolatedSettings(
-        use_mock_llm=False, llm_provider="hf_router", hf_token="", groq_api_key=""
-    )
-    assert isinstance(build_llm_client(no_keys), MockLlmClient)
+def test_gateway_rejects_missing_credentials_and_non_https():
+    for url in ("", "http://example.test", "https://example.test?key=bad"):
+        with pytest.raises(ValueError):
+            build_llm_client(IsolatedSettings(ai_gateway_base_url=url, ai_gateway_api_key="x"))
+    with pytest.raises(ValueError):
+        build_llm_client(IsolatedSettings(ai_gateway_base_url="https://example.test"))
 
 
-def test_factory_builds_hf_primary_with_groq_fallback():
+async def test_gateway_routes_and_budget(monkeypatch):
     settings = IsolatedSettings(
-        use_mock_llm=False, llm_provider="hf_router", hf_token="hf_x", groq_api_key="gsk_x"
+        ai_gateway_base_url="https://gateway.test/openai/v1",
+        ai_gateway_api_key="test",
+        ai_chat_model="route:chat",
+        ai_summary_model="route:summary",
     )
     client = build_llm_client(settings)
-    assert isinstance(client, FallbackLlmClient)
-    assert client.chain == ["hf_router:google/gemma-3-4b-it", "groq:openai/gpt-oss-20b"]
-    only_hf = IsolatedSettings(
-        use_mock_llm=False, llm_provider="hf_router", hf_token="hf_x", llm_fallback_provider="none"
-    )
-    single = build_llm_client(only_hf)
-    # Always wrapped in the router (even one provider) so the daily token cap applies.
-    assert isinstance(single, FallbackLlmClient)
-    assert single.chain == ["hf_router:google/gemma-3-4b-it"]
-    assert single.name == "hf_router"
+    seen = []
 
+    async def respond(self, url, **kwargs):
+        assert url == "https://gateway.test/openai/v1/chat/completions"
+        assert kwargs["headers"]["Authorization"] == "Bearer test"
+        model = kwargs["json"]["model"]
+        seen.append(model)
+        response = _completion('{"tldr":"A useful paper."}' if model == "route:summary" else "OK")
+        response.request = httpx.Request("POST", url)
+        return response
 
-def test_factory_groq_primary_with_hf_fallback():
-    settings = IsolatedSettings(
-        use_mock_llm=False,
-        llm_provider="groq",
-        llm_fallback_provider="hf_router",
-        groq_api_key="gsk_x",
-        hf_token="hf_x",
-    )
-    client = build_llm_client(settings)
-    assert isinstance(client, FallbackLlmClient)
-    assert client.chain == ["groq:openai/gpt-oss-20b", "hf_router:google/gemma-3-4b-it"]
-    # Groq key only: HF is skipped (no token), so Groq runs alone.
-    groq_only = IsolatedSettings(use_mock_llm=False, llm_provider="groq", groq_api_key="gsk_x")
-    assert build_llm_client(groq_only).name == "groq"
-    # Default (USE_MOCK_LLM=true) stays on the mock even with a key present.
-    mock_default = IsolatedSettings(llm_provider="groq", groq_api_key="k")
-    assert isinstance(build_llm_client(mock_default), MockLlmClient)
-
-
-# --- rate limits (Groq free tier answers 429 when tokens-per-minute are used up) ---------
+    monkeypatch.setattr(httpx.AsyncClient, "post", respond)
+    await client.explain(ITEM)
+    await client.chat("question", [])
+    for task in ("memory", "concept", "deep_dive"):
+        scoped = client.for_task(task)
+        assert scoped.budget is client.budget
+        await scoped.chat("question", [])
+    assert seen == [
+        "route:summary",
+        "route:chat",
+        "route:radar-memory",
+        "route:radar-concept",
+        "route:radar-reasoning",
+    ]
+    assert (await client.budget.snapshot())["used"] > 0
 
 
 def _rate_limited(retry_after: str | None = "2", message: str | None = None) -> httpx.Response:

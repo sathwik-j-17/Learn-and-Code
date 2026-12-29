@@ -32,7 +32,7 @@ class UsageTracker:
     """Aggregates LLM usage since process start, keyed by provider/model/operation.
 
     Every call is also logged as one structured line, e.g.
-    ``llm_call provider=hf_router model=google/gemma-3-4b-it op=summary ok=true
+    ``llm_call provider=langfuse model=route:radar-chat op=summary ok=true
     in=812 out=344 cost_usd=0.00007500 latency_ms=1450``.
     """
 

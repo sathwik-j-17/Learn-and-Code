@@ -12,7 +12,7 @@ How it spends tokens:
 
 - **Ingest:** never calls an LLM. Collect → dedupe → store raw items.
 - **Feed:** ranked with cheap signals (freshness, source tier, engagement, keyword AI relevance); cards show the source's own text.
-- **Open an item:** one LLM call, cached per item (HF router `google/gemma-3-4b-it`, Groq `openai/gpt-oss-20b` fallback; about $0.0001–0.0002 per summary).
+- **Open an item:** request and cache a summary through the AI gateway.
 - **Chat:** grounded in that post's text only, rate-limited per client.
 - **Accounts:** register or log in to use the feed, search, summaries and chat. See [ADR 0004](./docs/adr/0004-product-routes-require-session.md).
 - **Saved and thumbs:** each reader has a private Saved list and thumbs up/down that slightly nudge their own feed. See [ADR 0006](./docs/adr/0006-private-bookmarks-and-feedback.md).
@@ -104,27 +104,9 @@ research/    Competitive and pipeline research
 | [Backend README](./backend/README.md) | Backend install / run / test |
 | [Frontend README](./frontend/README.md) | Frontend install / run / test |
 
-## LLM providers
+## AI gateway
 
-| `LLM_PROVIDER` | When to use |
-|---|---|
-| `mock` | Default; no keys, no spend (also used automatically when no key is set) |
-| `hf_router` | Hugging Face Inference Providers router, `HF_MODEL=google/gemma-3-4b-it`, key `HF_TOKEN` |
-| `groq` | Groq, `GROQ_MODEL=openai/gpt-oss-20b`, key `GROQ_API_KEY` (default fallback) |
-| `openai_compatible` | Any other endpoint via `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` |
-
-Recommended live config:
-
-```env
-USE_MOCK_LLM=false
-LLM_PROVIDER=hf_router
-LLM_FALLBACK_PROVIDER=groq
-HF_TOKEN=hf_...        # needs "Make calls to Inference Providers"
-GROQ_API_KEY=gsk_...   # optional fallback
-PIPELINE_TOKEN=<random secret>
-```
-
-Check a key with `uv run python scripts/smoke_llm.py --provider hf_router` (from `backend/`). LLM usage and estimated cost: `GET /api/v1/ops/usage`.
+Set AI_GATEWAY_BASE_URL to the HTTPS Langfuse OpenAI API root including /openai/v1 and AI_GATEWAY_API_KEY to a server-side gateway key before starting the API. Configure all five AI_*_MODEL values in .env.example to match gateway connections or virtual routes. The summary model must accept JSON object output. Generation uses Chat Completions with max_completion_tokens. Configure compatible providers and fallback policies in Langfuse. A Cursor agent key alone does not establish inference support. AI_GUARD_MODEL optionally selects a compatible attack classifier. Local safety rules remain active.
 
 ## CI
 

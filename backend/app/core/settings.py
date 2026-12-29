@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEV_JWT_SECRET = "dev-only-change-me-jwt-secret-not-for-production"
@@ -21,31 +21,22 @@ class Settings(BaseSettings):
     # `production` refuses the public JWT default and requires Secure cookies.
     app_env: Literal["dev", "production"] = "dev"
 
-    # LLM (used only on demand: summary on first open, chat). See docs/adr/0002.
-    use_mock_llm: bool = True
-    # Primary provider: mock | hf_router | groq | openai_compatible
-    llm_provider: Literal["mock", "hf_router", "groq", "openai_compatible"] = "mock"
-    # Tried when the primary fails. Providers without a key are skipped.
-    llm_fallback_provider: Literal["", "none", "hf_router", "groq", "openai_compatible"] = "groq"
-    llm_timeout_seconds: float = 60.0
-    # Output cap per summary. Hosted free tiers count it against tokens-per-minute.
-    llm_summary_max_tokens: int = 1000
-    # Retries on 429/503 from a provider, honouring its Retry-After hint.
-    llm_max_retries: int = 2
-    llm_retry_max_wait_seconds: float = 15.0
-    # Chat answer + 2-3 follow-up questions; Groq counts this against tokens-per-minute.
-    llm_chat_max_tokens: int = 700
-
-    # Hard cap on LLM tokens per UTC day across every provider (0 = no cap). Groq's free
-    # tier allows ~200K tokens/day per model; the cap keeps the app inside free limits.
-    llm_daily_token_cap: int = 300_000
-    # Extra Groq models tried after the primary/fallback, same GROQ_API_KEY, each with its
-    # own free daily quota (comma-separated), e.g. "openai/gpt-oss-120b".
-    groq_fallback_models: str = ""
-    # Optional free fallbacks, enabled only when their key is set.
-    gemini_api_key: str = ""
-    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
-    gemini_model: str = "gemini-2.5-flash-lite"
+    # Langfuse OpenAI API root, including /openai/v1.
+    ai_gateway_base_url: str = ""
+    ai_gateway_api_key: str = Field(default="", repr=False)
+    ai_chat_model: str = "route:radar-chat"
+    ai_summary_model: str = "route:radar-summary"
+    ai_deep_dive_model: str = "route:radar-reasoning"
+    ai_memory_model: str = "route:radar-memory"
+    ai_concept_model: str = "route:radar-concept"
+    ai_guard_model: str = ""
+    llm_timeout_seconds: float = Field(default=30, gt=0)
+    llm_summary_max_tokens: int = Field(default=1000, gt=0)
+    llm_chat_max_tokens: int = Field(default=700, gt=0)
+    llm_max_retries: int = Field(default=1, ge=0, le=3)
+    llm_retry_max_wait_seconds: float = Field(default=5, ge=0)
+    llm_daily_token_cap: int = Field(default=300_000, ge=0)
+    gemini_api_key: str = Field(default="", repr=False)
     # Meaning-based search (optional): needs GEMINI_API_KEY (free tier). Without it, or with
     # EMBEDDINGS_ENABLED=false, search uses keywords only. Vectors live in their own collection.
     embeddings_enabled: bool = True
@@ -60,36 +51,9 @@ class Settings(BaseSettings):
     # in memory for search.
     semantic_min_similarity: float = 0.6
     semantic_index_size: int = 3000
-    openrouter_api_key: str = ""
-    openrouter_base_url: str = "https://openrouter.ai/api/v1"
-    openrouter_model: str = "openai/gpt-oss-20b:free"
-
-    # Prompt Guard 2 on Groq: second opinion only for messages the rules flag as suspicious.
-    prompt_guard_enabled: bool = True
-    prompt_guard_model: str = "meta-llama/llama-prompt-guard-2-86m"
     # Study chat: how many recent items keyword retrieval looks through, and how many it cites.
     study_chat_pool_size: int = 300
     study_chat_top_k: int = 6
-
-    # Hugging Face Inference Providers router (OpenAI-compatible). Key: HF_TOKEN.
-    hf_router_base_url: str = "https://router.huggingface.co/v1"
-    hf_model: str = "google/gemma-3-4b-it"
-    hf_price_input_per_m: float = 0.05  # USD / 1M tokens, router listing Dec 2026
-    hf_price_output_per_m: float = 0.10
-
-    # Groq fallback (OpenAI-compatible).
-    groq_api_key: str = ""
-    groq_base_url: str = "https://api.groq.com/openai/v1"
-    groq_model: str = "openai/gpt-oss-20b"
-    groq_price_input_per_m: float = 0.17  # USD / 1M tokens, Groq models page Dec 2026
-    groq_price_output_per_m: float = 0.36
-
-    # Any other OpenAI-compatible endpoint (OpenAI, OpenRouter, Ollama, ...).
-    llm_api_key: str = ""
-    llm_base_url: str = "https://api.groq.com/openai/v1"
-    llm_model: str = "openai/gpt-oss-120b"
-    llm_price_input_per_m: float = 0.0
-    llm_price_output_per_m: float = 0.0
 
     # Ops: scheduled ingest + protected pipeline trigger.
     scheduler_enabled: bool = False

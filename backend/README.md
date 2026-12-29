@@ -37,17 +37,7 @@ uv run uvicorn app.main:app --reload --app-dir .
 - Chat threads: `GET/POST/DELETE /api/v1/chat/threads` (`q`, `item_id`, cursor paging), `GET/PATCH/DELETE /api/v1/chat/threads/{id}`, `POST /api/v1/chat/threads/{id}/messages` with `{"content":"...","client_id":"..."}`. Legacy `POST /api/v1/chat` and `POST /api/v1/items/{id}/chat` still append the last user message.
 - LLM usage/cost: `GET /api/v1/ops/usage` (same token)
 
-`USE_MOCK_LLM=true` (default) avoids external LLM calls. For live summaries and chat:
-
-```env
-USE_MOCK_LLM=false
-LLM_PROVIDER=hf_router          # google/gemma-3-4b-it via router.huggingface.co
-LLM_FALLBACK_PROVIDER=groq      # openai/gpt-oss-20b
-HF_TOKEN=hf_...
-GROQ_API_KEY=gsk_...
-```
-
-Providers without a key are skipped; with no keys at all the mock is used.
+Set AI_GATEWAY_BASE_URL to the HTTPS Langfuse OpenAI API root including /openai/v1 and AI_GATEWAY_API_KEY to a server-side gateway key before starting the API. Configure all five AI_*_MODEL values in .env.example to match gateway connections or virtual routes. The summary model must accept JSON object output. Generation uses Chat Completions with max_completion_tokens. Configure compatible providers and fallback policies in Langfuse. A Cursor agent key alone does not establish inference support. AI_GUARD_MODEL optionally selects a compatible attack classifier. Local safety rules remain active.
 
 ### Sources
 
@@ -63,8 +53,7 @@ Each source is isolated (a timeout or bad response only fails that source), item
 
 ```bash
 uv run python scripts/smoke_collectors.py               # live check of every collector
-uv run python scripts/smoke_llm.py --provider hf_router # live summary + chat (needs HF_TOKEN)
-uv run python scripts/smoke_llm.py --provider groq      # needs GROQ_API_KEY
+uv run python scripts/smoke_llm.py # billable gateway check
 ```
 
 ## Test

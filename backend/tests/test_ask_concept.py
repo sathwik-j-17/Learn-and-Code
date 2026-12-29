@@ -4,13 +4,13 @@ import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
 
-from app.adapters.llm import MockLlmClient
 from app.adapters.ratelimit import SlidingWindowRateLimiter
 from app.application.ask_concept import THIN_NOTE, concept_retrieval_query, is_thin
 from app.core.container import AppContainer
 from app.domain.entities import RawItemRecord, utc_now
 from app.domain.enums import ProcessingStatus, SourceType
 from app.domain.relevance import Hit
+from tests.fake_llm import MockLlmClient
 from tests.test_chat_threads import RecordingLlm, _second_user
 
 HEADERS = {"Origin": "http://test"}

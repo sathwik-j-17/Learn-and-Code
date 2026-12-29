@@ -8,11 +8,11 @@ from httpx import AsyncClient
 from app.adapters.collectors import ArxivCollector, HfDailyPapersCollector
 from app.adapters.collectors.arxiv import ARXIV_API, fetch_arxiv_by_id
 from app.adapters.collectors.http import RateGate
-from app.adapters.llm import MockLlmClient
 from app.adapters.ratelimit import SlidingWindowRateLimiter
 from app.application.ingest import store_item
 from app.application.related import parse_arxiv_query
 from app.core.container import AppContainer
+from tests.fake_llm import MockLlmClient
 from tests.test_chat_threads import _second_user
 from tests.test_collectors import FakeHttp, fixture_json, fixture_text
 

@@ -5,7 +5,7 @@ import httpx
 import pytest
 from httpx import AsyncClient
 
-from app.adapters.llm.prompt_guard import GroqPromptGuard
+from app.adapters.llm.prompt_guard import GatewayPromptGuard
 from app.application.chat import StudyChat, retrieve_library
 from app.domain.entities import ChatMessage, ChatReply, RawItemRecord, utc_now
 from app.domain.enums import ProcessingStatus, SourceType
@@ -192,15 +192,22 @@ def test_retrieval_prefers_title_hits():
 )
 async def test_prompt_guard_parses_scores_and_labels(content, expected):
     def handler(request: httpx.Request) -> httpx.Response:
-        assert json.loads(request.content)["model"] == "meta-llama/llama-prompt-guard-2-86m"
+        assert json.loads(request.content)["model"] == "guard"
         return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
 
-    guard = GroqPromptGuard("gsk_test", transport=httpx.MockTransport(handler))
+    guard = GatewayPromptGuard(
+        "gsk_test", "https://gateway.test", "guard", transport=httpx.MockTransport(handler)
+    )
     assert await guard.is_attack("hello") is expected
 
 
 async def test_prompt_guard_errors_return_none():
-    guard = GroqPromptGuard("k", transport=httpx.MockTransport(lambda r: httpx.Response(429)))
+    guard = GatewayPromptGuard(
+        "k",
+        "https://gateway.test",
+        "guard",
+        transport=httpx.MockTransport(lambda r: httpx.Response(429)),
+    )
     assert await guard.is_attack("hello") is None
 
 
