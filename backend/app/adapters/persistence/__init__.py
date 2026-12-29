@@ -6,13 +6,11 @@ from app.adapters.persistence.chats import (
 )
 from app.adapters.persistence.memory import (
     InMemoryDiscoveryRepository,
-    InMemoryEmbeddingStore,
     InMemoryIngestRunRepository,
     InMemoryRawItemRepository,
 )
 from app.adapters.persistence.mongo import (
     MongoDiscoveryRepository,
-    MongoEmbeddingStore,
     MongoIngestRunRepository,
     MongoRawItemRepository,
     MongoTokenLedger,
@@ -35,7 +33,6 @@ __all__ = [
     "InMemoryChatThreadRepository",
     "InMemoryChatTurnRepository",
     "InMemoryDiscoveryRepository",
-    "InMemoryEmbeddingStore",
     "InMemoryFeedbackRepository",
     "InMemoryIngestRunRepository",
     "InMemoryRawItemRepository",
@@ -45,7 +42,6 @@ __all__ = [
     "MongoChatThreadRepository",
     "MongoChatTurnRepository",
     "MongoDiscoveryRepository",
-    "MongoEmbeddingStore",
     "MongoFeedbackRepository",
     "MongoIngestRunRepository",
     "MongoRawItemRepository",

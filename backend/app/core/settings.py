@@ -36,23 +36,17 @@ class Settings(BaseSettings):
     llm_max_retries: int = Field(default=1, ge=0, le=3)
     llm_retry_max_wait_seconds: float = Field(default=5, ge=0)
     llm_daily_token_cap: int = Field(default=300_000, ge=0)
-    gemini_api_key: str = Field(default="", repr=False)
-    # Meaning-based search (optional): needs GEMINI_API_KEY (free tier). Without it, or with
-    # EMBEDDINGS_ENABLED=false, search uses keywords only. Vectors live in their own collection.
-    embeddings_enabled: bool = True
-    gemini_embedding_model: str = "gemini-embedding-001"
-    gemini_embedding_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
-    embedding_dimensions: int = 256
-    # Items embedded per ingest run (newest first), and a hard cap on texts embedded per UTC day
-    # (items plus searches) so the free quota is never exceeded.
-    embed_max_per_run: int = 200
-    embed_daily_cap: int = 800
-    # Cosine similarity a meaning-only result must reach, and how many newest vectors are kept
-    # in memory for search.
-    semantic_min_similarity: float = 0.6
-    semantic_index_size: int = 3000
-    # Study chat: how many recent items keyword retrieval looks through, and how many it cites.
-    study_chat_pool_size: int = 300
+    qdrant_url: str = ""
+    qdrant_api_key: str = Field(default="", repr=False)
+    qdrant_items_collection: str = "radar_items_v1"
+    qdrant_chunks_collection: str = "radar_chunks_v1"
+    embedding_model: str = "text-embedding-3-small"
+    embedding_dimensions: int = Field(default=1536, gt=0, le=8192)
+    embedding_version: str = "v1"
+    chunk_target_tokens: int = Field(default=512, ge=64, le=1024)
+    chunk_overlap_tokens: int = Field(default=64, ge=0)
+    retrieval_timeout_seconds: float = Field(default=4, gt=0)
+    semantic_min_similarity: float = Field(default=0.35, ge=-1, le=1)
     study_chat_top_k: int = 6
 
     # Ops: scheduled ingest + protected pipeline trigger.
@@ -156,6 +150,19 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"
+
+    @model_validator(mode="after")
+    def validate_index(self) -> "Settings":
+        if self.chunk_overlap_tokens >= self.chunk_target_tokens:
+            raise ValueError("Chunk overlap must be less than target")
+        if self.qdrant_url or self.qdrant_api_key:
+            if not self.qdrant_url.startswith("https://") or not self.qdrant_api_key.strip():
+                raise ValueError("Qdrant requires an HTTPS URL and API key")
+            if self.qdrant_items_collection == self.qdrant_chunks_collection:
+                raise ValueError("Use separate item and passage collections")
+            if not self.embedding_model.strip() or self.embedding_model.startswith("route:"):
+                raise ValueError("Pin a single embedding model")
+        return self
 
     @model_validator(mode="after")
     def _enforce_production_auth(self) -> "Settings":

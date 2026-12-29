@@ -38,6 +38,8 @@ async def lifespan(app: FastAPI):
     yield
     if app.state.scheduler is not None:
         app.state.scheduler.shutdown(wait=False)
+    if app.state.container.vector_index:
+        await app.state.container.vector_index.db.close()
     await app.state.mongo_client.close()
 
 

@@ -54,21 +54,6 @@ class Embedder(Protocol):
         ...
 
 
-class EmbeddingStore(Protocol):
-    """Where item vectors live (a collection of their own, so feed reads never carry them)."""
-
-    async def missing(self, tag: str, window: int, limit: int) -> Sequence[RawItemRecord]:
-        """Newest items among the latest `window` that have no vector for `tag` yet."""
-        ...
-
-    async def save(self, tag: str, vectors: dict[str, list[float]]) -> None:
-        ...
-
-    async def load(self, tag: str, limit: int) -> list[tuple[str, list[float]]]:
-        """(item id, vector) for the newest `limit` items that have one."""
-        ...
-
-
 class PromptGuard(Protocol):
     """Second-opinion prompt-injection classifier. None means "could not tell"."""
 
@@ -121,7 +106,7 @@ class RawItemRepository(Protocol):
         by a reader's web search (origin "web") are left out."""
         ...
 
-    async def search(self, query: str, limit: int) -> Sequence[RawItemRecord]:
+    async def search(self, query: str, limit: int, *, filters=None) -> Sequence[RawItemRecord]:
         """Full-text search over title, keywords, tags and extract (best match first)."""
         ...
 

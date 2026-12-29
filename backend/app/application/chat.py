@@ -1,8 +1,10 @@
+import asyncio
 import logging
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from app.adapters.qdrant import KnowledgeIndex
 from app.application.dto import ItemNotFoundError
 from app.application.grounding import ensure_article_text
 from app.application.safety import (
@@ -13,6 +15,7 @@ from app.application.safety import (
     screen_input,
     spotlight,
 )
+from app.application.search import LocalSearch, SearchFilters
 from app.domain.entities import ChatMessage, ChatReply, RawItemRecord
 from app.domain.errors import LlmBudgetExceededError
 from app.domain.ports import ArticleFetcher, LlmClient, PromptGuard, RawItemRepository
@@ -225,6 +228,7 @@ class ChatWithItem:
         fetcher: ArticleFetcher | None = None,
         min_extract_chars: int = 400,
         max_context_chars: int = 10_000,
+        index: KnowledgeIndex | None = None,
         guard: PromptGuard | None = None,
     ) -> None:
         self._raw_items = raw_items
@@ -233,6 +237,7 @@ class ChatWithItem:
         self._guard = guard
         self._min_extract_chars = min_extract_chars
         self._max_context_chars = max_context_chars
+        self._index = index
 
     async def execute(self, item_id: str, messages: Sequence[ChatMessage]) -> ChatOutcome:
         if not messages or messages[-1].role != "user":
@@ -250,6 +255,15 @@ class ChatWithItem:
         context = build_grounding_context(
             raw, messages[-1].content, max_chars=self._max_context_chars
         )
+        if self._index and raw.origin == "collected":
+            try:
+                evidence = await asyncio.wait_for(
+                    self._index.evidence(raw, messages[-1].content, self._max_context_chars),
+                    self._index.cfg.retrieval_timeout_seconds)
+                if evidence:
+                    context = GroundingContext(evidence, 1)
+            except Exception as exc:
+                logger.warning("passage_search_unavailable error=%s", type(exc).__name__)
         system_prompt = build_chat_system_prompt(
             raw.title, raw.url, raw.source_name, context.text
         )
@@ -360,13 +374,13 @@ class StudyChat:
         raw_items: RawItemRepository,
         llm: LlmClient,
         guard: PromptGuard | None = None,
-        pool_size: int = 300,
+        search: LocalSearch | None = None,
         top_k: int = 6,
     ) -> None:
         self._raw_items = raw_items
         self._llm = llm
         self._guard = guard
-        self._pool_size = pool_size
+        self._search = search or LocalSearch(raw_items)
         self._top_k = top_k
 
     async def execute(
@@ -381,8 +395,8 @@ class StudyChat:
             return refused
         # Follow-ups are joined by the thread service. A new topic searches on its own words.
         query = retrieval_query or messages[-1].content
-        pool = await self._raw_items.list_recent(self._pool_size)
-        picked = retrieve_library(pool, query, self._top_k)
+        result = await self._search.execute(query, self._top_k, SearchFilters(collected_only=True))
+        picked = [hit.record for hit in result.hits]
         system_prompt = get_prompt("study").render(
             policy=policy_text(), sources=format_sources(picked)
         ).system
