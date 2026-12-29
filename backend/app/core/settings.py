@@ -38,11 +38,12 @@ class Settings(BaseSettings):
     llm_daily_token_cap: int = Field(default=300_000, ge=0)
     qdrant_url: str = ""
     qdrant_api_key: str = Field(default="", repr=False)
-    qdrant_items_collection: str = "radar_items_v1"
-    qdrant_chunks_collection: str = "radar_chunks_v1"
-    embedding_model: str = "text-embedding-3-small"
-    embedding_dimensions: int = Field(default=1536, gt=0, le=8192)
-    embedding_version: str = "v1"
+    qdrant_items_collection: str = "radar_items_v2"
+    qdrant_chunks_collection: str = "radar_chunks_v2"
+    embedding_provider: Literal["fastembed", "langfuse"] = "fastembed"
+    embedding_model: str = "BAAI/bge-base-en-v1.5"
+    embedding_dimensions: int = Field(default=768, gt=0, le=8192)
+    embedding_version: str = "v2"
     chunk_target_tokens: int = Field(default=512, ge=64, le=1024)
     chunk_overlap_tokens: int = Field(default=64, ge=0)
     retrieval_timeout_seconds: float = Field(default=4, gt=0)
