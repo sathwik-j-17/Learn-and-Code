@@ -8,6 +8,7 @@ from typing import Any
 
 import httpx
 
+from app.adapters.llm.gateway_errors import check_credits
 from app.adapters.llm.prompts import PROMPT_VERSION, build_summary_prompt, item_text
 from app.adapters.llm.usage import UsageTracker, estimate_cost
 from app.domain.card import known_facts
@@ -121,6 +122,7 @@ class OpenAICompatibleLlmClient:
                     response = await client.post(
                         f"{self._base_url}/chat/completions", headers=headers, json=payload
                     )
+                    check_credits(response)
                     response.raise_for_status()
                     data = response.json()
                 content = data["choices"][0]["message"].get("content") or ""

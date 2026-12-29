@@ -3,6 +3,7 @@ from collections.abc import Sequence
 
 import httpx
 
+from app.adapters.llm.gateway_errors import check_credits
 from app.core.settings import Settings
 from app.domain.errors import EmbeddingError
 
@@ -27,6 +28,7 @@ class GatewayEmbedder:
                     "dimensions": cfg.embedding_dimensions,
                 },
             )
+            check_credits(response)
             response.raise_for_status()
             rows = sorted(response.json()["data"], key=lambda row: row["index"])
         if [r["index"] for r in rows] != list(range(len(texts))):
