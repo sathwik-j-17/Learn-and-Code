@@ -5,7 +5,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from httpx import ASGITransport, AsyncClient
 
-from app.adapters.collectors import build_stub_collectors
 from app.adapters.llm import MockLlmClient
 from app.adapters.persistence import (
     InMemoryBookmarkRepository,
@@ -25,6 +24,7 @@ from app.api.v1.me import router as me_router
 from app.api.v1.routes import router
 from app.core.container import AppContainer
 from app.core.settings import Settings
+from tests.collectors import build_stub_collectors
 
 
 class IsolatedSettings(Settings):
@@ -45,7 +45,7 @@ class IsolatedSettings(Settings):
 
 @pytest.fixture
 def settings() -> Settings:
-    return Settings(
+    return IsolatedSettings(
         use_mock_llm=True,
         llm_provider="mock",
         mongodb_uri="mongodb://localhost:27017",

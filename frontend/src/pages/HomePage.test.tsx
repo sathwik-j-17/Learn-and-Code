@@ -19,7 +19,6 @@ const removeBookmark = vi.fn()
 const searchLocal = vi.fn()
 const setFeedback = vi.fn()
 const clearFeedback = vi.fn()
-const runPipeline = vi.fn()
 const summarizeItem = vi.fn()
 const askPaper = vi.fn()
 const askConcept = vi.fn()
@@ -39,7 +38,6 @@ vi.mock('../api/client', () => ({
   removeBookmark: (...a: unknown[]) => removeBookmark(...a),
   setFeedback: (...a: unknown[]) => setFeedback(...a),
   clearFeedback: (...a: unknown[]) => clearFeedback(...a),
-  runPipeline: (...a: unknown[]) => runPipeline(...a),
   summarizeItem: (...a: unknown[]) => summarizeItem(...a),
   askPaper: (...a: unknown[]) => askPaper(...a),
   askConcept: (...a: unknown[]) => askConcept(...a),
@@ -121,7 +119,6 @@ describe('HomePage', () => {
     searchLocal.mockReset()
     setFeedback.mockReset().mockResolvedValue({})
     clearFeedback.mockReset().mockResolvedValue({ ok: true })
-    runPipeline.mockReset()
     summarizeItem.mockReset()
     askPaper.mockReset()
     askConcept.mockReset()
@@ -429,14 +426,4 @@ describe('HomePage', () => {
     expect(screen.queryByRole('region', { name: 'Concept: MCP' })).toBeNull()
   })
 
-  it('shows Refresh sources only to the operator (?operator=1) and remembers it', async () => {
-    window.history.replaceState({}, '', '/?operator=1')
-    runPipeline.mockResolvedValue({ ok: true, total_created: 3, sources: [] })
-    const user = userEvent.setup()
-    render(<HomePage />)
-    await user.click(await screen.findByRole('button', { name: 'Refresh sources' }))
-    expect(runPipeline).toHaveBeenCalled()
-    expect(await screen.findByText(/Collected 3 new item/)).toBeInTheDocument()
-    expect(window.localStorage.getItem('radar.operator')).toBe('1')
-  })
 })

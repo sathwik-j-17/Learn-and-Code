@@ -1,12 +1,10 @@
-"""Source collectors: live adapters (default) and offline stubs (tests / no network)."""
+"""Live source collectors."""
 
 import logging
 
-from app.adapters.collectors.anthropic import AnthropicStubCollector
 from app.adapters.collectors.arxiv import ArxivCollector
-from app.adapters.collectors.github import GitHubTrendingStubCollector
 from app.adapters.collectors.github_search import GitHubSearchCollector
-from app.adapters.collectors.hacker_news import HackerNewsCollector, HackerNewsStubCollector
+from app.adapters.collectors.hacker_news import HackerNewsCollector
 from app.adapters.collectors.http import HttpFetcher, HttpxFetcher
 from app.adapters.collectors.hugging_face import (
     HfDailyPapersCollector,
@@ -14,27 +12,21 @@ from app.adapters.collectors.hugging_face import (
     build_hf_blog_collector,
 )
 from app.adapters.collectors.lab_feeds import LAB_FEEDS, build_lab_feed_collector
-from app.adapters.collectors.openai_blog import OpenAIBlogStubCollector
 from app.adapters.collectors.rss import RssCollector
 
 logger = logging.getLogger(__name__)
 
 __all__ = [
-    "AnthropicStubCollector",
     "ArxivCollector",
     "GitHubSearchCollector",
-    "GitHubTrendingStubCollector",
     "HackerNewsCollector",
-    "HackerNewsStubCollector",
     "HfDailyPapersCollector",
     "HfTrendingCollector",
     "HttpxFetcher",
     "LIVE_SOURCES",
-    "OpenAIBlogStubCollector",
     "RssCollector",
     "build_collectors",
     "build_live_collectors",
-    "build_stub_collectors",
 ]
 
 # Order follows the plan's collector priority.
@@ -57,15 +49,6 @@ LIVE_SOURCES: tuple[str, ...] = (
     "hf_trending_datasets",
     "hf_trending_spaces",
 )
-
-
-def build_stub_collectors() -> list:
-    return [
-        GitHubTrendingStubCollector(),
-        OpenAIBlogStubCollector(),
-        AnthropicStubCollector(),
-        HackerNewsStubCollector(),
-    ]
 
 
 def _csv(value: str) -> list[str]:
@@ -117,7 +100,4 @@ def build_live_collectors(settings, http: HttpFetcher | None = None) -> list:  #
 
 
 def build_collectors(settings, http: HttpFetcher | None = None) -> list:  # noqa: ANN001
-    """``COLLECTOR_MODE=live`` (default) uses real sources; ``stub`` uses offline fixtures."""
-    if settings.collector_mode == "stub":
-        return build_stub_collectors()
     return build_live_collectors(settings, http)

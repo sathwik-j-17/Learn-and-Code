@@ -145,8 +145,6 @@ class Settings(BaseSettings):
     # Cap per source in one feed page (0 = no cap) so e.g. arXiv can't fill the list.
     feed_max_per_source: int = 4
 
-    # Collectors. COLLECTOR_MODE=stub uses offline fixtures (no network).
-    collector_mode: Literal["live", "stub"] = "live"
     enabled_sources: str = ""  # comma-separated subset of LIVE_SOURCES; empty = all
     source_item_limit: int = 15
     http_timeout_seconds: float = 15.0

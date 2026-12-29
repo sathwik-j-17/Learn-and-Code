@@ -51,7 +51,7 @@ Providers without a key are skipped; with no keys at all the mock is used.
 
 ### Sources
 
-`COLLECTOR_MODE=live` (default) runs: `hf_daily_papers`, `hf_blog`, `openai_news`, `hacker_news`, `arxiv`, `github_search`, `deepmind_blog`, `google_research_blog`, `meta_engineering`, `hf_trending_models`, `hf_trending_datasets`, `hf_trending_spaces`. Pick a subset with `ENABLED_SOURCES=arxiv,hacker_news`. `COLLECTOR_MODE=stub` uses four offline sample items.
+Live collectors include: `hf_daily_papers`, `hf_blog`, `openai_news`, `hacker_news`, `arxiv`, `github_search`, `deepmind_blog`, `google_research_blog`, `meta_engineering`, `hf_trending_models`, `hf_trending_datasets`, `hf_trending_spaces`. Pick a subset with `ENABLED_SOURCES=arxiv,hacker_news`.
 
 Each source is isolated (a timeout or bad response only fails that source), items are deduped by content hash and canonical URL, arXiv is paced at 1 request / 3 s, and `HF_TOKEN` / `GITHUB_TOKEN` are only ever sent to their own hosts.
 
