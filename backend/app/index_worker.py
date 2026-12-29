@@ -104,7 +104,8 @@ async def main() -> None:
     cfg = get_settings()
     if not cfg.qdrant_url:
         raise ValueError("Configure QDRANT_URL and QDRANT_API_KEY")
-    build_llm_client(cfg)
+    if cfg.embedding_provider == "langfuse":
+        build_llm_client(cfg)
     index = KnowledgeIndex(cfg)
     mongo = await init_db(cfg)
     try:
