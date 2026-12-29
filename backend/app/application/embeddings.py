@@ -6,6 +6,14 @@ from dataclasses import dataclass
 
 from app.domain.entities import RawItemRecord
 
+# The retired demo collectors persisted these URLs alongside real reader content.
+DEMO_URLS = (
+    "https://github.com/acme/agent-harness",
+    "https://www.anthropic.com/news/computer-use-stub",
+    "https://openai.com/index/structured-outputs-stub",
+    "https://news.ycombinator.com/item?id=stub-mcp-notes",
+)
+
 
 @dataclass(frozen=True)
 class Passage:
